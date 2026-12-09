@@ -14,15 +14,10 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.scale
-import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.CompositingStrategy
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
@@ -140,50 +135,14 @@ fun AnimatedSplashScreen(
     ) {
         val entranceScale = 0.96f + (0.04f * entranceAnim.value)
 
-        // 1A. Edge-to-edge ambient background so tall screens never show empty bars
-        Image(
-            painter = painterResource(id = R.drawable.app_splash),
-            contentDescription = null,
-            contentScale = ContentScale.Crop,
-            modifier = Modifier
-                .fillMaxSize()
-                .blur(26.dp)
-                .scale(1.06f * entranceScale)
-        )
-
-        // 1B. Main crisp artwork fitted inside width, with soft edge-fade so it blends seamlessly
+        // 1. Full-bleed new splash artwork (852x1846 native, fills screen cleanly edge-to-edge)
         Image(
             painter = painterResource(id = R.drawable.app_splash),
             contentDescription = "Internet Billing Manager Splash",
-            contentScale = ContentScale.Fit,
+            contentScale = ContentScale.Crop,
             modifier = Modifier
                 .fillMaxSize()
-                .padding(horizontal = 8.dp)
                 .scale(entranceScale)
-                .graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen)
-                .drawWithContent {
-                    drawContent()
-                    // Fade top & bottom edges into the ambient background
-                    drawRect(
-                        brush = Brush.verticalGradient(
-                            0.0f to Color.Transparent,
-                            0.10f to Color.Black,
-                            0.88f to Color.Black,
-                            1.0f to Color.Transparent
-                        ),
-                        blendMode = BlendMode.DstIn
-                    )
-                    // Fade left & right edges softly
-                    drawRect(
-                        brush = Brush.horizontalGradient(
-                            0.0f to Color.Transparent,
-                            0.04f to Color.Black,
-                            0.96f to Color.Black,
-                            1.0f to Color.Transparent
-                        ),
-                        blendMode = BlendMode.DstIn
-                    )
-                }
         )
 
         // 2. Central Cyan Ambient Light Pulse behind the central globe
