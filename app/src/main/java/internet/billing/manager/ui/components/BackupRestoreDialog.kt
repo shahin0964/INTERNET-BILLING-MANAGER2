@@ -39,6 +39,7 @@ import internet.billing.manager.MainActivity
 import internet.billing.manager.ui.localization.LanguageManager
 import internet.billing.manager.ui.theme.*
 import internet.billing.manager.util.AutoBackupManager
+import internet.billing.manager.util.CompanyProfileManager
 import internet.billing.manager.util.GoogleDriveSyncManager
 import internet.billing.manager.util.LegacyBackupImporter
 import kotlinx.coroutines.Dispatchers
@@ -420,7 +421,7 @@ fun BackupRestoreDialog(
 
                                 InfoRow(
                                     label = if (isBangla) "ফাইল নাম" else "File Name",
-                                    value = "IBM_AutoBackup.db",
+                                    value = CompanyProfileManager.getActiveBackupFilename(),
                                     valueColor = AccentCyan
                                 )
 

@@ -145,7 +145,7 @@ object AutoBackupManager {
                 if (cCust.moveToFirst()) custCount = cCust.getInt(0)
                 cCust.close()
 
-                val cBill = sdb.query("SELECT COUNT(*) FROM bill_entries")
+                val cBill = sdb.query("SELECT COUNT(*) FROM bill_entries WHERE customerId IN (SELECT id FROM customers)")
                 if (cBill.moveToFirst()) billCount = cBill.getInt(0)
                 cBill.close()
 
@@ -682,7 +682,7 @@ object AutoBackupManager {
                 if (cCust.moveToFirst()) custCount = cCust.getInt(0)
                 cCust.close()
 
-                val cBill = sqliteDb.rawQuery("SELECT COUNT(*) FROM bill_entries", null)
+                val cBill = sqliteDb.rawQuery("SELECT COUNT(*) FROM bill_entries WHERE customerId IN (SELECT id FROM customers)", null)
                 if (cBill.moveToFirst()) billCount = cBill.getInt(0)
                 cBill.close()
 
