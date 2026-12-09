@@ -39,11 +39,7 @@ import java.util.*
 fun generateNextCustomerCode(existingCustomers: List<Customer>): String {
     if (existingCustomers.isEmpty()) return "U1"
     val existingCodes = existingCustomers.map { it.customerCode.trim().lowercase() }.toSet()
-    val codeRegex = Regex("^u-?(\\d+)$", RegexOption.IGNORE_CASE)
-    val maxExistingNum = existingCustomers
-        .mapNotNull { codeRegex.matchEntire(it.customerCode.trim())?.groupValues?.get(1)?.toIntOrNull() }
-        .maxOrNull() ?: 0
-    var candidate = maxOf(existingCustomers.size + 1, maxExistingNum + 1)
+    var candidate = 1
     while (
         "u$candidate" in existingCodes ||
         "u-$candidate" in existingCodes ||
