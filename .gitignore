@@ -12,13 +12,3 @@ app/build/
 *.apk
 *.aab
 
-# Node.js & Server
-node_modules/
-**/node_modules/
-dist/
-**/dist/
-.env
-**/.env
-*.log
-pnpm-debug.log*
-

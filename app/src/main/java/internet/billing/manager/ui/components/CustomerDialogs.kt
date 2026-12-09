@@ -29,6 +29,7 @@ import androidx.compose.ui.window.DialogProperties
 import internet.billing.manager.data.model.Customer
 import internet.billing.manager.data.model.InternetPackage
 import internet.billing.manager.data.model.PreviousDueItem
+import internet.billing.manager.ui.localization.AppLanguage
 import internet.billing.manager.ui.localization.LanguageManager
 import internet.billing.manager.ui.localization.appStrings
 import internet.billing.manager.ui.theme.*
@@ -38,8 +39,16 @@ import java.util.*
 fun generateNextCustomerCode(existingCustomers: List<Customer>): String {
     if (existingCustomers.isEmpty()) return "U1"
     val existingCodes = existingCustomers.map { it.customerCode.trim().lowercase() }.toSet()
-    var candidate = existingCustomers.size + 1
-    while ("u$candidate" in existingCodes) {
+    val codeRegex = Regex("^u-?(\\d+)$", RegexOption.IGNORE_CASE)
+    val maxExistingNum = existingCustomers
+        .mapNotNull { codeRegex.matchEntire(it.customerCode.trim())?.groupValues?.get(1)?.toIntOrNull() }
+        .maxOrNull() ?: 0
+    var candidate = maxOf(existingCustomers.size + 1, maxExistingNum + 1)
+    while (
+        "u$candidate" in existingCodes ||
+        "u-$candidate" in existingCodes ||
+        "u${candidate.toString().padStart(3, '0')}" in existingCodes
+    ) {
         candidate++
     }
     return "U$candidate"
@@ -58,6 +67,7 @@ fun AddEditCustomerDialog(
     var customerCode by remember {
         mutableStateOf(customerToEdit?.customerCode ?: generateNextCustomerCode(existingCustomers))
     }
+    var customerCodeError by remember { mutableStateOf<String?>(null) }
     var pppoeUsername by remember { mutableStateOf(customerToEdit?.pppoeUsername ?: "") }
     var staticIp by remember { mutableStateOf(customerToEdit?.staticIp ?: "") }
     var address by remember { mutableStateOf(customerToEdit?.address ?: "") }
@@ -213,10 +223,17 @@ fun AddEditCustomerDialog(
                         )
                         OutlinedTextField(
                             value = customerCode,
-                            onValueChange = { customerCode = it },
+                            onValueChange = {
+                                customerCode = it
+                                customerCodeError = null
+                            },
                             label = { Text(appStrings.customerCode, color = TextSecondary) },
                             placeholder = { Text("U001", color = TextMuted) },
                             singleLine = true,
+                            isError = customerCodeError != null,
+                            supportingText = customerCodeError?.let { err ->
+                                { Text(err, color = AccentRed, fontSize = 11.sp) }
+                            },
                             textStyle = dialogTextStyle,
                             modifier = Modifier.weight(1f),
                             shape = RoundedCornerShape(10.dp),
@@ -833,6 +850,20 @@ fun AddEditCustomerDialog(
 
                     Button(
                         onClick = {
+                            val finalCode = customerCode.trim().ifBlank { generateNextCustomerCode(existingCustomers) }
+                            val isDuplicateCode = existingCustomers.any {
+                                it.id != customerToEdit?.id &&
+                                    it.customerCode.trim().equals(finalCode, ignoreCase = true)
+                            }
+                            if (isDuplicateCode) {
+                                customerCodeError = if (LanguageManager.currentLanguage == AppLanguage.BANGLA) {
+                                    "এই কোডটি ইতিমধ্যে ব্যবহৃত হয়েছে"
+                                } else {
+                                    "Code already in use"
+                                }
+                                return@Button
+                            }
+
                             val monthlyPrice = monthlyBillText.toDoubleOrNull() ?: 0.0
                             val enteredAmount = dueInputText.toDoubleOrNull() ?: 0.0
                             val duesToSave = if (previousDuesList.isEmpty() && enteredAmount > 0) {
@@ -848,7 +879,7 @@ fun AddEditCustomerDialog(
 
                             val customer = (customerToEdit ?: Customer()).copy(
                                 name = name,
-                                customerCode = customerCode,
+                                customerCode = finalCode,
                                 pppoeUsername = pppoeUsername.ifBlank { name.lowercase().replace(" ", "") },
                                 phone = phone,
                                 packageId = selectedPackage?.id ?: 0,
