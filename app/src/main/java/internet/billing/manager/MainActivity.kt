@@ -28,9 +28,10 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         ThemeManager.initialize(this)
         enableEdgeToEdge()
+        val skipSplash = intent.getBooleanExtra("skip_splash", false)
         setContent {
             InternetBillingTheme {
-                var showSplash by remember { mutableStateOf(true) }
+                var showSplash by remember { mutableStateOf(!skipSplash) }
 
                 Crossfade(
                     targetState = showSplash,

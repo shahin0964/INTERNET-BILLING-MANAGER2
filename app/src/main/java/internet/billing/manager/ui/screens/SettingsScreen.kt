@@ -36,6 +36,7 @@ import androidx.compose.ui.window.Dialog
 import internet.billing.manager.data.model.InternetPackage
 import internet.billing.manager.ui.components.AppUpdateDialog
 import internet.billing.manager.ui.components.BackupRestoreDialog
+import internet.billing.manager.ui.components.CompanySwitcherDialog
 import internet.billing.manager.ui.components.GlassCard
 import internet.billing.manager.ui.components.LanguageSelectionDialog
 import internet.billing.manager.ui.components.ThemeSelectionDialog
@@ -63,6 +64,7 @@ fun SettingsScreen(
     var showAboutDialog by remember { mutableStateOf(false) }
     var showUpdateDialog by remember { mutableStateOf(false) }
     var showBackupDialog by remember { mutableStateOf(false) }
+    var showCompanySwitcher by remember { mutableStateOf(false) }
 
     LazyColumn(
         modifier = modifier
@@ -179,6 +181,18 @@ fun SettingsScreen(
                         iconTint = AccentGreen,
                         onClick = {
                             showBackupDialog = true
+                        }
+                    )
+                    Divider(color = CardBorder.copy(alpha = 0.3f), modifier = Modifier.padding(horizontal = 10.dp))
+
+                    // Item 6.5: Multi-Company Switcher
+                    SettingsRowItem(
+                        icon = Icons.Default.Business,
+                        title = if (isBangla) "কোম্পানি পরিবর্তন / যোগ (Multi-Company)" else "Switch / Add Company Profile",
+                        subtitle = if (isBangla) "একই ফোনে একাধিক কোম্পানির আলাদা হিসাব রাখুন" else "Manage separate accounts for multiple companies",
+                        iconTint = AccentCyan,
+                        onClick = {
+                            showCompanySwitcher = true
                         }
                     )
                     Divider(color = CardBorder.copy(alpha = 0.3f), modifier = Modifier.padding(horizontal = 10.dp))
@@ -482,6 +496,12 @@ fun SettingsScreen(
     if (showBackupDialog) {
         BackupRestoreDialog(
             onDismiss = { showBackupDialog = false }
+        )
+    }
+
+    if (showCompanySwitcher) {
+        CompanySwitcherDialog(
+            onDismiss = { showCompanySwitcher = false }
         )
     }
 }

@@ -33,7 +33,8 @@ object GoogleDriveSyncManager {
     const val ALARM_REQUEST_CODE_CLOUD = 9933
     const val ACTION_CLOUD_BACKUP_1130PM = "internet.billing.manager.ACTION_CLOUD_BACKUP_1130PM"
     const val CLIENT_ID = "590405464921-q32pqrivpba6pec5n9ksba8up3jces60.apps.googleusercontent.com"
-    private const val DRIVE_FILE_NAME = "IBM_AutoBackup.db"
+    private val DRIVE_FILE_NAME: String
+        get() = CompanyProfileManager.getActiveBackupFilename()
     private const val DRIVE_SCOPE = "oauth2:https://www.googleapis.com/auth/drive.file"
 
     data class GoogleAccountInfo(

@@ -47,8 +47,10 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.res.painterResource
 import internet.billing.manager.R
+import internet.billing.manager.ui.components.CompanySwitcherDialog
 import internet.billing.manager.ui.components.GlassCard
 import internet.billing.manager.ui.components.MetricStatCard
+import internet.billing.manager.util.CompanyProfileManager
 import internet.billing.manager.ui.localization.appStrings
 import internet.billing.manager.ui.theme.*
 import internet.billing.manager.ui.viewmodel.BillingViewModel
@@ -75,6 +77,8 @@ fun DashboardScreen(
     val monthlyDiscount by viewModel.totalDiscountThisMonth.collectAsState()
     val recentPayments by viewModel.recentPayments.collectAsState()
     val monthDisplay by viewModel.currentMonthYearDisplay.collectAsState()
+    var showCompanySwitcher by remember { mutableStateOf(false) }
+    val activeProfile = CompanyProfileManager.getActiveProfile()
 
     val shortTodayStr = remember {
         SimpleDateFormat("dd MMM yyyy", Locale.getDefault()).format(Date())
@@ -147,7 +151,7 @@ fun DashboardScreen(
                         }
                     }
                     Spacer(modifier = Modifier.width(10.dp))
-                    Column {
+                    Column(modifier = Modifier.weight(1f)) {
                         Text(
                             text = ispSettings?.companyName?.takeIf { it.isNotBlank() && !it.equals("U-turn Technologies", ignoreCase = true) } ?: "Internet Billing Manager",
                             color = TextPrimary,
@@ -189,6 +193,31 @@ fun DashboardScreen(
                                 )
                             }
                         }
+                    }
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Row(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(AccentCyan.copy(alpha = 0.14f))
+                            .border(1.dp, AccentCyan.copy(alpha = 0.35f), RoundedCornerShape(10.dp))
+                            .clickable { showCompanySwitcher = true }
+                            .padding(horizontal = 8.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.SwapHoriz,
+                            contentDescription = "Switch Company",
+                            tint = AccentCyan,
+                            modifier = Modifier.size(15.dp)
+                        )
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text(
+                            text = activeProfile.name,
+                            color = AccentCyan,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1
+                        )
                     }
                 }
             }
@@ -505,6 +534,12 @@ fun DashboardScreen(
                 }
             }
         }
+    }
+
+    if (showCompanySwitcher) {
+        CompanySwitcherDialog(
+            onDismiss = { showCompanySwitcher = false }
+        )
     }
 }
 

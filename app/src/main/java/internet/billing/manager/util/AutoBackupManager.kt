@@ -32,7 +32,14 @@ object AutoBackupManager {
     private const val KEY_LAST_DRIVE_BACKUP_TIME = "last_drive_backup_time"
     private const val KEY_LAST_DRIVE_BACKUP_SIZE = "last_drive_backup_size"
     private const val ALARM_REQUEST_CODE = 9922
-    private const val BACKUP_FILENAME = "IBM_AutoBackup.db"
+    private val BACKUP_FILENAME: String
+        get() = CompanyProfileManager.getActiveBackupFilename()
+    private val ACTIVE_DB_NAME: String
+        get() = CompanyProfileManager.getActiveDbName()
+    private fun getBackupPrefs(context: Context) = context.getSharedPreferences(
+        PREFS_NAME + CompanyProfileManager.getBackupPrefsSuffix(),
+        Context.MODE_PRIVATE
+    )
 
     private val backupScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var debounceJob: Job? = null
@@ -69,7 +76,7 @@ object AutoBackupManager {
     fun initialize(context: Context) {
         scheduleDailyBackupAlarm(context)
         // If never backed up, run initial backup
-        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        val prefs = getBackupPrefs(context)
         val lastTime = prefs.getLong(KEY_LAST_BACKUP_TIME, 0L)
         if (lastTime == 0L || System.currentTimeMillis() - lastTime > 24 * 60 * 60 * 1000L) {
             scheduleDebouncedBackup(context, delayMs = 3000L)
@@ -148,7 +155,7 @@ object AutoBackupManager {
             } catch (_: Exception) {}
 
             // 3. Source DB file
-            val sourceFile = context.getDatabasePath("internet_billing_manager.db")
+            val sourceFile = context.getDatabasePath(ACTIVE_DB_NAME)
             if (!sourceFile.exists()) return false
 
             var anySaved = false
@@ -190,7 +197,7 @@ object AutoBackupManager {
             } catch (_: Exception) {}
 
             if (anySaved) {
-                val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                val prefs = getBackupPrefs(context)
                 prefs.edit()
                     .putLong(KEY_LAST_BACKUP_TIME, System.currentTimeMillis())
                     .putLong(KEY_LAST_BACKUP_SIZE, if (bestFileSize > 0L) bestFileSize else sourceFile.length())
@@ -217,9 +224,9 @@ object AutoBackupManager {
             val backupFile = getBestAvailableBackupFile(context)
             if (backupFile == null || !backupFile.exists() || backupFile.length() == 0L) return false
 
-            val currentDb = context.getDatabasePath("internet_billing_manager.db")
-            val walDb = context.getDatabasePath("internet_billing_manager.db-wal")
-            val shmDb = context.getDatabasePath("internet_billing_manager.db-shm")
+            val currentDb = context.getDatabasePath(ACTIVE_DB_NAME)
+            val walDb = context.getDatabasePath("$ACTIVE_DB_NAME-wal")
+            val shmDb = context.getDatabasePath("$ACTIVE_DB_NAME-shm")
 
             // Reset & Close DB
             try {
@@ -254,7 +261,7 @@ object AutoBackupManager {
 
     fun getBackupInfo(context: Context): BackupInfo {
         val backupFile = getBestAvailableBackupFile(context)
-        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        val prefs = getBackupPrefs(context)
 
         val timestamp = if (backupFile != null && backupFile.exists()) backupFile.lastModified() else prefs.getLong(KEY_LAST_BACKUP_TIME, 0L)
         val size = if (backupFile != null && backupFile.exists()) backupFile.length() else prefs.getLong(KEY_LAST_BACKUP_SIZE, 0L)
@@ -318,7 +325,7 @@ object AutoBackupManager {
     }
 
     fun getDriveBackupInfo(context: Context): DriveBackupInfo {
-        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        val prefs = getBackupPrefs(context)
         val timestamp = prefs.getLong(KEY_LAST_DRIVE_BACKUP_TIME, 0L)
         val size = prefs.getLong(KEY_LAST_DRIVE_BACKUP_SIZE, 0L)
 
@@ -548,7 +555,7 @@ object AutoBackupManager {
                 output.flush()
             } ?: return false
 
-            val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            val prefs = getBackupPrefs(context)
             prefs.edit()
                 .putLong(KEY_LAST_DRIVE_BACKUP_TIME, System.currentTimeMillis())
                 .putLong(KEY_LAST_DRIVE_BACKUP_SIZE, backupFile.length())
@@ -598,7 +605,7 @@ object AutoBackupManager {
 
             context.startActivity(launchIntent)
 
-            val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            val prefs = getBackupPrefs(context)
             prefs.edit()
                 .putLong(KEY_LAST_DRIVE_BACKUP_TIME, System.currentTimeMillis())
                 .putLong(KEY_LAST_DRIVE_BACKUP_SIZE, backupFile.length())
@@ -714,9 +721,9 @@ object AutoBackupManager {
         return try {
             if (!validatedTempFile.exists() || validatedTempFile.length() == 0L) return false
 
-            val currentDb = context.getDatabasePath("internet_billing_manager.db")
-            val walDb = context.getDatabasePath("internet_billing_manager.db-wal")
-            val shmDb = context.getDatabasePath("internet_billing_manager.db-shm")
+            val currentDb = context.getDatabasePath(ACTIVE_DB_NAME)
+            val walDb = context.getDatabasePath("$ACTIVE_DB_NAME-wal")
+            val shmDb = context.getDatabasePath("$ACTIVE_DB_NAME-shm")
 
             // 1. Close active database connections
             try {

@@ -64,10 +64,12 @@ abstract class AppDatabase : RoomDatabase() {
 
         fun getDatabase(context: Context, scope: CoroutineScope): AppDatabase {
             return INSTANCE ?: synchronized(this) {
+                internet.billing.manager.util.CompanyProfileManager.initialize(context)
+                val dbName = internet.billing.manager.util.CompanyProfileManager.getActiveDbName()
                 val instance = Room.databaseBuilder(
                     context.applicationContext,
                     AppDatabase::class.java,
-                    "internet_billing_manager.db"
+                    dbName
                 )
                     .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
                     .fallbackToDestructiveMigration()
