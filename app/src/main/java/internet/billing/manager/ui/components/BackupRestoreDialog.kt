@@ -429,7 +429,7 @@ fun BackupRestoreDialog(
 
                                 InfoRow(
                                     label = if (isBangla) "লোকেশন" else "Location",
-                                    value = "Download/IBM_Backup/",
+                                    value = "Download/IBM_BACKUP/",
                                     valueColor = TextPrimary
                                 )
 
@@ -699,9 +699,9 @@ fun BackupRestoreDialog(
                                         Spacer(modifier = Modifier.height(4.dp))
                                         Text(
                                             text = if (isBangla)
-                                                "ব্যাকআপ স্বয়ংক্রিয়ভাবে Downloads/IBM_Backup/ ও অ্যাপ স্টোরেজে সংরক্ষিত হচ্ছে। ফাইল ম্যানেজারে সরাসরি ব্যাকআপ ফোল্ডার দেখতে চাইলে নিচে ট্যাপ করে অনুমতি দিতে পারেন।"
+                                                "ব্যাকআপ স্বয়ংক্রিয়ভাবে Downloads/IBM_BACKUP/ ও অ্যাপ স্টোরেজে সংরক্ষিত হচ্ছে। ফাইল ম্যানেজারে সরাসরি ব্যাকআপ ফোল্ডার দেখতে চাইলে নিচে ট্যাপ করে অনুমতি দিতে পারেন।"
                                             else
-                                                "Backups are automatically saved to Downloads/IBM_Backup/ & app storage. Tap below to optionally grant full file access in Android Settings.",
+                                                "Backups are automatically saved to Downloads/IBM_BACKUP/ & app storage. Tap below to optionally grant full file access in Android Settings.",
                                             color = TextMuted,
                                             fontSize = 10.sp,
                                             lineHeight = 14.sp

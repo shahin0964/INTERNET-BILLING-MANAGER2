@@ -1,15 +1,18 @@
 package internet.billing.manager.util
 
+import android.Manifest
 import android.app.AlarmManager
 import android.app.PendingIntent
 import android.content.ContentUris
 import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.os.Environment
 import android.provider.MediaStore
+import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
 import internet.billing.manager.InternetBillingApp
 import internet.billing.manager.MainActivity
@@ -73,7 +76,36 @@ object AutoBackupManager {
         val tempFile: File? = null
     )
 
+    private const val PUBLIC_BACKUP_FOLDER = "IBM_BACKUP"
+    private const val LEGACY_PUBLIC_BACKUP_FOLDER = "IBM_Backup"
+
+    fun hasFullStoragePermission(context: Context): Boolean {
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            Environment.isExternalStorageManager()
+        } else {
+            ContextCompat.checkSelfPermission(
+                context,
+                Manifest.permission.WRITE_EXTERNAL_STORAGE
+            ) == PackageManager.PERMISSION_GRANTED
+        }
+    }
+
+    fun ensurePublicBackupFolderExists(): Boolean {
+        return try {
+            val downloadDir = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
+            val backupDir = File(downloadDir, PUBLIC_BACKUP_FOLDER)
+            if (!backupDir.exists()) {
+                backupDir.mkdirs()
+            } else {
+                true
+            }
+        } catch (_: Exception) {
+            false
+        }
+    }
+
     fun initialize(context: Context) {
+        ensurePublicBackupFolderExists()
         scheduleDailyBackupAlarm(context)
         // If never backed up, run initial backup
         val prefs = getBackupPrefs(context)
@@ -201,7 +233,7 @@ object AutoBackupManager {
                 prefs.edit()
                     .putLong(KEY_LAST_BACKUP_TIME, System.currentTimeMillis())
                     .putLong(KEY_LAST_BACKUP_SIZE, if (bestFileSize > 0L) bestFileSize else sourceFile.length())
-                    .putString(KEY_LAST_BACKUP_PATH, "Download/IBM_Backup/$BACKUP_FILENAME")
+                    .putString(KEY_LAST_BACKUP_PATH, "Download/$PUBLIC_BACKUP_FOLDER/$BACKUP_FILENAME")
                     .putInt(KEY_LAST_CUSTOMERS_COUNT, custCount)
                     .putInt(KEY_LAST_BILLS_COUNT, billCount)
                     .putInt(KEY_LAST_PAYMENTS_COUNT, payCount)
@@ -274,7 +306,7 @@ object AutoBackupManager {
         }
 
         val formattedSize = formatBytes(size)
-        val path = if (size > 0L) "Download/IBM_Backup/$BACKUP_FILENAME" else "Not generated yet"
+        val path = if (size > 0L) "Download/$PUBLIC_BACKUP_FOLDER/$BACKUP_FILENAME" else "Not generated yet"
 
         return BackupInfo(
             exists = (backupFile != null && backupFile.exists() && backupFile.length() > 0L) || size > 0L,
@@ -361,14 +393,16 @@ object AutoBackupManager {
      * Resolves the best available, readable backup file across all storage tiers.
      */
     fun getBestAvailableBackupFile(context: Context): File? {
-        // 1. Check direct Public Download folder
+        // 1. Check direct Public Download folder (IBM_BACKUP first, then legacy IBM_Backup)
         try {
-            val primaryFile = File(
-                Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS),
-                "IBM_Backup/$BACKUP_FILENAME"
-            )
+            val downloadsDir = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
+            val primaryFile = File(downloadsDir, "$PUBLIC_BACKUP_FOLDER/$BACKUP_FILENAME")
             if (primaryFile.exists() && primaryFile.canRead() && primaryFile.length() > 0L) {
                 return primaryFile
+            }
+            val legacyFile = File(downloadsDir, "$LEGACY_PUBLIC_BACKUP_FOLDER/$BACKUP_FILENAME")
+            if (legacyFile.exists() && legacyFile.canRead() && legacyFile.length() > 0L) {
+                return legacyFile
             }
         } catch (_: Exception) {}
 
@@ -405,12 +439,12 @@ object AutoBackupManager {
     }
 
     /**
-     * Saves a copy of the database to public Downloads/IBM_Backup/IBM_AutoBackup.db
-     * using MediaStore on Android 10+ (API 29-35+) or direct File on older versions.
+     * Saves a single overwritten copy of the database to public Downloads/IBM_BACKUP/<BACKUP_FILENAME>
+     * using direct File write (when permitted) or MediaStore.Downloads on Android 10+.
      */
     private fun saveToPublicDownloads(context: Context, sourceFile: File): File? {
         val downloadDir = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
-        val backupDir = File(downloadDir, "IBM_Backup")
+        val backupDir = File(downloadDir, PUBLIC_BACKUP_FOLDER)
         var fileSucceeded = false
         val targetFile = File(backupDir, BACKUP_FILENAME)
 
@@ -427,8 +461,9 @@ object AutoBackupManager {
             }
         } catch (_: Exception) {}
 
-        // On Android 10+ (API 29 to 35+), ensure MediaStore.Downloads has an updated copy
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+        // Only fall back to MediaStore.Downloads if direct File write was not permitted,
+        // so we never create duplicate (1) files in the same folder.
+        if (!fileSucceeded && Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             try {
                 writeToMediaStoreDownloads(context, sourceFile)
             } catch (_: Exception) {}
@@ -444,7 +479,7 @@ object AutoBackupManager {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return null
         val resolver = context.contentResolver
         val collection = MediaStore.Downloads.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
-        val relativePath = "${Environment.DIRECTORY_DOWNLOADS}/IBM_Backup"
+        val relativePath = "${Environment.DIRECTORY_DOWNLOADS}/$PUBLIC_BACKUP_FOLDER"
 
         // Search for existing file in MediaStore
         val projection = arrayOf(MediaStore.MediaColumns._ID)
@@ -511,7 +546,7 @@ object AutoBackupManager {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return false
         val resolver = context.contentResolver
         val collection = MediaStore.Downloads.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
-        val relativePath = "${Environment.DIRECTORY_DOWNLOADS}/IBM_Backup"
+        val relativePath = "${Environment.DIRECTORY_DOWNLOADS}/$PUBLIC_BACKUP_FOLDER"
 
         val projection = arrayOf(MediaStore.MediaColumns._ID)
         val selection = "${MediaStore.MediaColumns.DISPLAY_NAME} = ? AND (${MediaStore.MediaColumns.RELATIVE_PATH} = ? OR ${MediaStore.MediaColumns.RELATIVE_PATH} = ?)"
