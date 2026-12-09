@@ -187,6 +187,58 @@ object LegacyBackupImporter {
 
             val monthFormat = SimpleDateFormat("yyyy-MM", Locale.US)
 
+            fun parseDateMillis(obj: JSONObject, vararg keys: String): Long {
+                for (key in keys) {
+                    if (!obj.has(key) || obj.isNull(key)) continue
+                    val raw = obj.opt(key) ?: continue
+                    if (raw is Number) {
+                        val v = raw.toLong()
+                        if (v > 0L) return if (v < 10_000_000_000L) v * 1000L else v
+                    }
+                    val str = raw.toString().trim()
+                    if (str.isEmpty() || str.equals("null", ignoreCase = true)) continue
+                    str.toLongOrNull()?.let { v ->
+                        if (v > 0L) return if (v < 10_000_000_000L) v * 1000L else v
+                    }
+                    val patterns = arrayOf(
+                        "yyyy-MM-dd'T'HH:mm:ss.SSS'Z'",
+                        "yyyy-MM-dd'T'HH:mm:ss'Z'",
+                        "yyyy-MM-dd'T'HH:mm:ss.SSS",
+                        "yyyy-MM-dd'T'HH:mm:ss",
+                        "yyyy-MM-dd HH:mm:ss",
+                        "yyyy-MM-dd",
+                        "dd/MM/yyyy",
+                        "dd-MM-yyyy",
+                        "MMM dd, yyyy",
+                        "dd MMM yyyy"
+                    )
+                    for (pattern in patterns) {
+                        try {
+                            val parsed = SimpleDateFormat(pattern, Locale.US).parse(str)
+                            if (parsed != null) return parsed.time
+                        } catch (_: Exception) {}
+                    }
+                }
+                return System.currentTimeMillis()
+            }
+
+            fun normalizeMonthYear(raw: String, fallbackMillis: Long): String {
+                val trimmed = raw.trim()
+                if (Regex("^\\d{4}-\\d{2}$").matches(trimmed)) return trimmed
+                if (Regex("^\\d{4}-\\d{1}$").matches(trimmed)) {
+                    val parts = trimmed.split("-")
+                    return "${parts[0]}-0${parts[1]}"
+                }
+                val monthPatterns = arrayOf("MMMM yyyy", "MMM yyyy", "yyyy/MM", "MM-yyyy", "MM/yyyy")
+                for (pattern in monthPatterns) {
+                    try {
+                        val parsed = SimpleDateFormat(pattern, Locale.US).parse(trimmed)
+                        if (parsed != null) return monthFormat.format(parsed)
+                    } catch (_: Exception) {}
+                }
+                return monthFormat.format(Date(fallbackMillis))
+            }
+
             val packages = mutableListOf<InternetPackage>()
             val packageSpeedById = mutableMapOf<Long, Int>()
             val packageColors = listOf("#00E5FF", "#00E676", "#7C4DFF", "#FF9100", "#2979FF")
@@ -209,30 +261,38 @@ object LegacyBackupImporter {
 
             val bills = mutableListOf<BillEntry>()
             val dueSumByCustomerId = mutableMapOf<Long, Double>()
+            val dueSumByCustomerCode = mutableMapOf<String, Double>()
             for (i in 0 until billArray.length()) {
                 val b = billArray.getJSONObject(i)
                 val custId = b.optLong("customerId", 0L)
+                val custCode = b.optString("customerCode", "").trim()
                 val billAmt = if (b.has("billAmount")) b.optDouble("billAmount", 0.0) else b.optDouble("amount", 0.0)
                 val paidAmt = b.optDouble("paidAmount", 0.0)
-                val dueAmt = if (b.has("dueAmount")) b.optDouble("dueAmount", maxOf(0.0, billAmt - paidAmt)) else maxOf(0.0, billAmt - paidAmt)
-                val statusStr = b.optString("status", "")
-                val isPaid = if (b.has("isPaid")) {
-                    b.optBoolean("isPaid", false)
+                val dueAmt = if (b.has("dueAmount")) {
+                    b.optDouble("dueAmount", maxOf(0.0, billAmt - paidAmt))
                 } else {
-                    statusStr.equals("Paid", ignoreCase = true) || dueAmt <= 0.001
+                    maxOf(0.0, billAmt - paidAmt)
                 }
-                val dateMillis = when {
-                    b.has("billDateMillis") -> b.optLong("billDateMillis", System.currentTimeMillis())
-                    b.has("generatedDate") -> b.optLong("generatedDate", System.currentTimeMillis())
-                    else -> System.currentTimeMillis()
+                val statusStr = b.optString("status", "").trim()
+                val isPaid = when {
+                    b.has("isPaid") -> b.optBoolean("isPaid", false)
+                    statusStr.equals("Paid", ignoreCase = true) -> true
+                    statusStr.equals("Unpaid", ignoreCase = true) || statusStr.equals("Partial", ignoreCase = true) -> false
+                    else -> dueAmt <= 0.001
                 }
-                val monthYear = b.optString("monthYear").ifBlank {
-                    b.optString("billingMonth").ifBlank { monthFormat.format(Date(dateMillis)) }
-                }
+                val dateMillis = parseDateMillis(b, "billDateMillis", "generatedDate", "updatedAt")
+                val rawMonth = b.optString("monthYear").ifBlank { b.optString("billingMonth") }
+                val monthYear = normalizeMonthYear(rawMonth, dateMillis)
                 val note = b.optString("notes").ifBlank { b.optString("billNumber", "") }
 
                 if (!isPaid && dueAmt > 0.0) {
-                    dueSumByCustomerId[custId] = (dueSumByCustomerId[custId] ?: 0.0) + dueAmt
+                    if (custId > 0L) {
+                        dueSumByCustomerId[custId] = (dueSumByCustomerId[custId] ?: 0.0) + dueAmt
+                    }
+                    if (custCode.isNotEmpty()) {
+                        val key = custCode.lowercase()
+                        dueSumByCustomerCode[key] = (dueSumByCustomerCode[key] ?: 0.0) + dueAmt
+                    }
                 }
 
                 bills.add(
@@ -240,7 +300,7 @@ object LegacyBackupImporter {
                         id = b.optLong("id", 0L),
                         customerId = custId,
                         customerName = b.optString("customerName", ""),
-                        customerCode = b.optString("customerCode", ""),
+                        customerCode = custCode,
                         monthYear = monthYear,
                         billAmount = billAmt,
                         paidAmount = paidAmt,
@@ -263,18 +323,18 @@ object LegacyBackupImporter {
                 val pkgId = c.optLong("packageId", 0L)
                 val speed = if (c.has("speedMbps")) c.optInt("speedMbps", 0) else (packageSpeedById[pkgId] ?: 0)
                 val monthlyBill = if (c.has("monthlyBill")) c.optDouble("monthlyBill", 0.0) else c.optDouble("monthlyFee", 0.0)
-                val dueAmount = if (c.has("dueAmount")) c.optDouble("dueAmount", 0.0) else (dueSumByCustomerId[id] ?: 0.0)
+                val dueAmount = if (c.has("dueAmount")) {
+                    c.optDouble("dueAmount", 0.0)
+                } else {
+                    dueSumByCustomerId[id] ?: dueSumByCustomerCode[code.trim().lowercase()] ?: 0.0
+                }
                 val rawStatus = c.optString("status", Customer.STATUS_ACTIVE)
                 val normalizedStatus = when {
                     rawStatus.equals("Suspended", ignoreCase = true) -> Customer.STATUS_SUSPENDED
                     rawStatus.equals("Inactive", ignoreCase = true) -> Customer.STATUS_INACTIVE
                     else -> Customer.STATUS_ACTIVE
                 }
-                val createdMillis = when {
-                    c.has("createdDateMillis") -> c.optLong("createdDateMillis", System.currentTimeMillis())
-                    c.has("joiningDate") -> c.optLong("joiningDate", System.currentTimeMillis())
-                    else -> System.currentTimeMillis()
-                }
+                val createdMillis = parseDateMillis(c, "createdDateMillis", "joiningDate", "updatedAt")
 
                 customers.add(
                     Customer(
@@ -303,12 +363,9 @@ object LegacyBackupImporter {
             for (i in 0 until payArray.length()) {
                 val p = payArray.getJSONObject(i)
                 val custId = p.optLong("customerId", 0L)
-                val dateMillis = when {
-                    p.has("dateMillis") -> p.optLong("dateMillis", System.currentTimeMillis())
-                    p.has("paymentDate") -> p.optLong("paymentDate", System.currentTimeMillis())
-                    else -> System.currentTimeMillis()
-                }
-                val monthYear = p.optString("monthYear").ifBlank { monthFormat.format(Date(dateMillis)) }
+                val dateMillis = parseDateMillis(p, "dateMillis", "paymentDate", "updatedAt")
+                val rawMonth = p.optString("monthYear")
+                val monthYear = normalizeMonthYear(rawMonth, dateMillis)
                 val custCode = p.optString("customerCode").ifBlank { codeByCustomerId[custId] ?: "" }
                 val note = p.optString("note").ifBlank {
                     p.optString("notes").ifBlank { p.optString("paymentReceiptNo", "") }
@@ -333,12 +390,9 @@ object LegacyBackupImporter {
             val expenses = mutableListOf<Expense>()
             for (i in 0 until expArray.length()) {
                 val e = expArray.getJSONObject(i)
-                val dateMillis = when {
-                    e.has("dateMillis") -> e.optLong("dateMillis", System.currentTimeMillis())
-                    e.has("date") -> e.optLong("date", System.currentTimeMillis())
-                    else -> System.currentTimeMillis()
-                }
-                val monthYear = e.optString("monthYear").ifBlank { monthFormat.format(Date(dateMillis)) }
+                val dateMillis = parseDateMillis(e, "dateMillis", "date", "createdAt", "updatedAt")
+                val rawMonth = e.optString("monthYear")
+                val monthYear = normalizeMonthYear(rawMonth, dateMillis)
                 expenses.add(
                     Expense(
                         id = e.optLong("id", 0L),
