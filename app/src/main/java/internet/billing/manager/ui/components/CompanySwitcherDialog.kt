@@ -116,7 +116,7 @@ fun CompanySwitcherDialog(
                                 .clip(RoundedCornerShape(12.dp))
                                 .background(
                                     if (isActive) AccentCyan.copy(alpha = 0.12f)
-                                    else BgSurface.copy(alpha = 0.6f)
+                                    else BgCardLight.copy(alpha = 0.6f)
                                 )
                                 .border(
                                     width = 1.dp,
