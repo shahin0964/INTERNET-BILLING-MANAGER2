@@ -135,13 +135,14 @@ fun AnimatedSplashScreen(
     ) {
         val entranceScale = 0.96f + (0.04f * entranceAnim.value)
 
-        // 1. Full-bleed artwork (941x1672 native, fills phone screen edge-to-edge)
+        // 1. Full-bleed artwork (941x1672 native) - Fit within width so text never clips on tall screens
         Image(
             painter = painterResource(id = R.drawable.app_splash),
             contentDescription = "Internet Billing Manager Splash",
-            contentScale = ContentScale.Crop,
+            contentScale = ContentScale.Fit,
             modifier = Modifier
                 .fillMaxSize()
+                .padding(horizontal = 12.dp)
                 .scale(entranceScale)
         )
 
