@@ -28,6 +28,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
@@ -39,6 +40,7 @@ import internet.billing.manager.ui.localization.LanguageManager
 import internet.billing.manager.ui.theme.*
 import internet.billing.manager.util.AutoBackupManager
 import internet.billing.manager.util.GoogleDriveSyncManager
+import internet.billing.manager.util.LegacyBackupImporter
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -70,6 +72,12 @@ fun BackupRestoreDialog(
     var showPickedFileRestoreConfirm by remember { mutableStateOf(false) }
     var pickedFileValidationResult by remember { mutableStateOf<AutoBackupManager.BackupValidationResult?>(null) }
 
+    // Legacy Old-App Backup Migration States (.ispbackup / .json)
+    var pendingLegacyUri by remember { mutableStateOf<Uri?>(null) }
+    var showLegacyPasswordDialog by remember { mutableStateOf(false) }
+    var legacyPasswordText by remember { mutableStateOf("") }
+    var showLegacyJsonConfirmDialog by remember { mutableStateOf(false) }
+
     fun refreshAll() {
         backupInfo = AutoBackupManager.getBackupInfo(context)
         accountInfo = GoogleDriveSyncManager.getAccountInfo(context)
@@ -77,13 +85,58 @@ fun BackupRestoreDialog(
         isAutoBackup1130Pm = GoogleDriveSyncManager.isAutoBackupEnabled(context)
     }
 
-    // System File Picker for restoring ANY .db backup file (SAF / MediaStore compliant)
+    fun handlePickedLegacyUri(uri: Uri) {
+        isRestoring = true
+        coroutineScope.launch {
+            val fileType = withContext(Dispatchers.IO) {
+                LegacyBackupImporter.detectFileType(context, uri)
+            }
+            isRestoring = false
+            when (fileType) {
+                LegacyBackupImporter.LegacyFileType.ENCRYPTED_ISPBACKUP -> {
+                    pendingLegacyUri = uri
+                    legacyPasswordText = ""
+                    showLegacyPasswordDialog = true
+                }
+                LegacyBackupImporter.LegacyFileType.PLAIN_JSON -> {
+                    pendingLegacyUri = uri
+                    showLegacyJsonConfirmDialog = true
+                }
+                LegacyBackupImporter.LegacyFileType.UNKNOWN -> {
+                    Toast.makeText(
+                        context,
+                        if (isBangla) "সঠিক .ispbackup বা .json ব্যাকআপ ফাইল নয়" else "Not a valid .ispbackup or .json backup file",
+                        Toast.LENGTH_LONG
+                    ).show()
+                }
+            }
+        }
+    }
+
+    val pickLegacyBackupLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri: Uri? ->
+        if (uri != null) {
+            handlePickedLegacyUri(uri)
+        }
+    }
+
+    // System File Picker for restoring ANY .db (or legacy .ispbackup/.json) backup file
     val pickBackupFileLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocument()
     ) { uri: Uri? ->
         if (uri != null) {
             isRestoring = true
             coroutineScope.launch {
+                val legacyType = withContext(Dispatchers.IO) {
+                    LegacyBackupImporter.detectFileType(context, uri)
+                }
+                if (legacyType != LegacyBackupImporter.LegacyFileType.UNKNOWN) {
+                    isRestoring = false
+                    handlePickedLegacyUri(uri)
+                    return@launch
+                }
+
                 val validation = withContext(Dispatchers.IO) {
                     AutoBackupManager.validateBackupUri(context, uri)
                 }
@@ -535,6 +588,40 @@ fun BackupRestoreDialog(
                                 color = AccentOrange,
                                 fontWeight = FontWeight.Bold,
                                 fontSize = 13.5.sp
+                            )
+                        }
+
+                        Spacer(modifier = Modifier.height(10.dp))
+
+                        // Button 3.5: Import from Old App (.ispbackup / .json)
+                        OutlinedButton(
+                            onClick = {
+                                try {
+                                    pickLegacyBackupLauncher.launch(arrayOf("*/*"))
+                                } catch (_: Exception) {
+                                    Toast.makeText(context, "Cannot open file picker", Toast.LENGTH_SHORT).show()
+                                }
+                            },
+                            colors = ButtonDefaults.outlinedButtonColors(contentColor = AccentPurple),
+                            border = BorderStroke(1.dp, AccentPurple.copy(alpha = 0.5f)),
+                            shape = RoundedCornerShape(10.dp),
+                            enabled = !isBusy,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(44.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.UploadFile,
+                                contentDescription = null,
+                                tint = AccentPurple,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = if (isBangla) "পুরোনো অ্যাপের ব্যাকআপ ইমপোর্ট (.ispbackup/.json)" else "Import Old App Backup (.ispbackup/.json)",
+                                color = AccentPurple,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 13.sp
                             )
                         }
 
@@ -1487,6 +1574,180 @@ fun BackupRestoreDialog(
                         text = if (isBangla) "বাতিল" else "Cancel",
                         color = TextMuted
                     )
+                }
+            },
+            containerColor = BgCard,
+            shape = RoundedCornerShape(14.dp)
+        )
+    }
+
+    // Legacy Encrypted Backup (.ispbackup) Password Dialog
+    if (showLegacyPasswordDialog && pendingLegacyUri != null) {
+        val targetUri = pendingLegacyUri!!
+        AlertDialog(
+            onDismissRequest = {
+                showLegacyPasswordDialog = false
+                pendingLegacyUri = null
+            },
+            title = {
+                Text(
+                    text = if (isBangla) "পুরোনো ব্যাকআপ পাসওয়ার্ড দিন" else "Enter Old Backup Password",
+                    color = TextPrimary,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 17.sp
+                )
+            },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(
+                        text = if (isBangla) "পুরোনো অ্যাপের এনক্রিপ্টেড (.ispbackup) ফাইলটি খুলতে পাসওয়ার্ড দিন। বর্তমান ডাটা প্রতিস্থাপিত হবে।"
+                        else "Enter the password for your encrypted (.ispbackup) file. Current app data will be replaced.",
+                        color = TextSecondary,
+                        fontSize = 13.sp
+                    )
+                    OutlinedTextField(
+                        value = legacyPasswordText,
+                        onValueChange = { legacyPasswordText = it },
+                        label = { Text(if (isBangla) "পাসওয়ার্ড" else "Password", color = TextSecondary) },
+                        singleLine = true,
+                        visualTransformation = PasswordVisualTransformation(),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        val pwd = legacyPasswordText
+                        showLegacyPasswordDialog = false
+                        pendingLegacyUri = null
+                        isRestoring = true
+                        coroutineScope.launch {
+                            val res = withContext(Dispatchers.IO) {
+                                LegacyBackupImporter.importFromUri(context, targetUri, pwd)
+                            }
+                            isRestoring = false
+                            if (res.success) {
+                                Toast.makeText(
+                                    context,
+                                    if (isBangla) "সফলভাবে ইমপোর্ট হয়েছে (${res.customerCount} গ্রাহক, ${res.billCount} বিল)!"
+                                    else "Imported successfully (${res.customerCount} customers, ${res.billCount} bills)!",
+                                    Toast.LENGTH_LONG
+                                ).show()
+                                onDismiss()
+                                val intent = Intent(context, MainActivity::class.java).apply {
+                                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
+                                }
+                                context.startActivity(intent)
+                            } else {
+                                val errText = when (res.errorMessage) {
+                                    "INCORRECT_PASSWORD" -> if (isBangla) "পাসওয়ার্ড ভুল হয়েছে!" else "Incorrect backup password!"
+                                    "CORRUPTED_FILE" -> if (isBangla) "ব্যাকআপ ফাইলটি ক্ষতিগ্রস্ত বা অবৈধ।" else "Backup file is corrupted or invalid."
+                                    else -> res.errorMessage ?: "Import failed"
+                                }
+                                Toast.makeText(context, errText, Toast.LENGTH_LONG).show()
+                            }
+                        }
+                    },
+                    enabled = legacyPasswordText.isNotEmpty(),
+                    colors = ButtonDefaults.buttonColors(containerColor = AccentPurple)
+                ) {
+                    Text(
+                        text = if (isBangla) "ইমপোর্ট করুন" else "Import Now",
+                        color = Color.White,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = {
+                        showLegacyPasswordDialog = false
+                        pendingLegacyUri = null
+                    }
+                ) {
+                    Text(if (isBangla) "বাতিল" else "Cancel", color = TextMuted)
+                }
+            },
+            containerColor = BgCard,
+            shape = RoundedCornerShape(14.dp)
+        )
+    }
+
+    // Legacy Plain JSON Backup Confirmation Dialog
+    if (showLegacyJsonConfirmDialog && pendingLegacyUri != null) {
+        val targetUri = pendingLegacyUri!!
+        AlertDialog(
+            onDismissRequest = {
+                showLegacyJsonConfirmDialog = false
+                pendingLegacyUri = null
+            },
+            title = {
+                Text(
+                    text = if (isBangla) "পুরোনো JSON ব্যাকআপ ইমপোর্ট" else "Import Old JSON Backup",
+                    color = TextPrimary,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 17.sp
+                )
+            },
+            text = {
+                Text(
+                    text = if (isBangla) "পুরোনো অ্যাপের JSON ব্যাকআপ থেকে সব গ্রাহক, প্যাকেজ, বিল, পেমেন্ট ও খরচের হিসাব ইমপোর্ট করতে চান? বর্তমান ডাটা প্রতিস্থাপিত হবে।"
+                    else "Import all customers, packages, bills, payments, and expenses from this JSON backup? Current app data will be replaced.",
+                    color = TextSecondary,
+                    fontSize = 13.sp
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        showLegacyJsonConfirmDialog = false
+                        pendingLegacyUri = null
+                        isRestoring = true
+                        coroutineScope.launch {
+                            val res = withContext(Dispatchers.IO) {
+                                LegacyBackupImporter.importFromUri(context, targetUri, null)
+                            }
+                            isRestoring = false
+                            if (res.success) {
+                                Toast.makeText(
+                                    context,
+                                    if (isBangla) "সফলভাবে ইমপোর্ট হয়েছে (${res.customerCount} গ্রাহক, ${res.billCount} বিল)!"
+                                    else "Imported successfully (${res.customerCount} customers, ${res.billCount} bills)!",
+                                    Toast.LENGTH_LONG
+                                ).show()
+                                onDismiss()
+                                val intent = Intent(context, MainActivity::class.java).apply {
+                                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
+                                }
+                                context.startActivity(intent)
+                            } else {
+                                Toast.makeText(
+                                    context,
+                                    if (isBangla) "ইমপোর্ট ব্যর্থ: ${res.errorMessage ?: "অজানা ত্রুটি"}"
+                                    else "Import failed: ${res.errorMessage ?: "Unknown error"}",
+                                    Toast.LENGTH_LONG
+                                ).show()
+                            }
+                        }
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = AccentPurple)
+                ) {
+                    Text(
+                        text = if (isBangla) "হ্যাঁ, ইমপোর্ট করুন" else "Yes, Import",
+                        color = Color.White,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = {
+                        showLegacyJsonConfirmDialog = false
+                        pendingLegacyUri = null
+                    }
+                ) {
+                    Text(if (isBangla) "বাতিল" else "Cancel", color = TextMuted)
                 }
             },
             containerColor = BgCard,
