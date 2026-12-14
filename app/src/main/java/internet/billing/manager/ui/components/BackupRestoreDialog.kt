@@ -377,9 +377,9 @@ fun BackupRestoreDialog(
 
                         Text(
                             text = if (isBangla)
-                                "প্রতিটি এডিট বা পরিবর্তন হওয়ার সাথে সাথে স্বয়ংক্রিয়ভাবে একটি মাত্র ফাইলে (IBM_AutoBackup.db) ডাটা ওভাররাইট হয়ে ব্যাকআপ জমা হয়। এছাড়া প্রতিদিন রাত ২:৩০ মিনিটে ব্যাকগ্রাউন্ডে নিয়মিত স্ন্যাপশট নেওয়া হয়।"
+                                "প্রতিটি এডিট বা পরিবর্তন হওয়ার সাথে সাথে স্বয়ংক্রিয়ভাবে একটি মাত্র ফাইলে (IBM_AutoBackup.db) ডাটা ওভাররাইট হয়ে ব্যাকআপ জমা হয়। এছাড়া প্রতিদিন রাত ১১:৩০ মিনিটে সব কোম্পানির অটো-ব্যাকআপ হয়ে নোটিফিকেশন আসে।"
                             else
-                                "Whenever you edit or update any data, the entire app database is automatically backed up and overwritten to a single secure file (IBM_AutoBackup.db). It also runs daily in the background at 02:30 AM.",
+                                "Whenever you edit or update any data, the entire app database is automatically backed up and overwritten to a single secure file (IBM_AutoBackup.db). It also runs daily at 11:30 PM for all companies with a completion notification.",
                             color = TextSecondary,
                             fontSize = 11.5.sp,
                             lineHeight = 16.sp

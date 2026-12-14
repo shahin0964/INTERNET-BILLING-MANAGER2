@@ -28,11 +28,30 @@ class AutoBackupReceiver : BroadcastReceiver() {
         CoroutineScope(Dispatchers.IO).launch {
             try {
                 if (action == GoogleDriveSyncManager.ACTION_CLOUD_BACKUP_1130PM) {
-                    // 11:30 PM Google Drive cloud backup trigger
+                    // 11:30 PM Google Drive cloud backup trigger (all companies)
                     GoogleDriveSyncManager.checkAndRunScheduled1130PmBackup(context)
+                } else if (action == ACTION_LOCAL_BACKUP_DAILY) {
+                    // Daily 11:30 PM scheduled backup for ALL companies + optional Drive + notification
+                    CompanyProfileManager.initialize(context)
+                    val totalCompanies = CompanyProfileManager.profiles.size
+                    val localCount = AutoBackupManager.performBackupForAllCompanies(context)
+                    var driveCount = 0
+                    if (GoogleDriveSyncManager.getSignedInAccount(context) != null &&
+                        GoogleDriveSyncManager.isAutoBackupEnabled(context)
+                    ) {
+                        driveCount = GoogleDriveSyncManager.uploadAllCompaniesToDrive(context)
+                    }
+                    AutoBackupManager.showBackupCompletedNotification(
+                        context = context,
+                        localSuccessCount = localCount,
+                        totalCompanies = totalCompanies,
+                        driveSuccessCount = driveCount
+                    )
+                    AutoBackupManager.scheduleDailyBackupAlarm(context)
+                    GoogleDriveSyncManager.scheduleDaily1130PmDriveBackupAlarm(context)
                 } else {
-                    // Default local 24/7 backup trigger & boot/upgrade reschedule
-                    AutoBackupManager.performBackup(context)
+                    // Boot / package-replaced reschedule + immediate local backup
+                    AutoBackupManager.performBackupForAllCompanies(context)
                     AutoBackupManager.scheduleDailyBackupAlarm(context)
                     GoogleDriveSyncManager.scheduleDaily1130PmDriveBackupAlarm(context)
                     AutoBillingManager.scheduleNextMonthAlarm(context)

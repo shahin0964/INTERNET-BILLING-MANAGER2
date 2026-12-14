@@ -2,20 +2,25 @@ package internet.billing.manager.util
 
 import android.Manifest
 import android.app.AlarmManager
+import android.app.NotificationChannel
+import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.ContentUris
 import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.database.sqlite.SQLiteDatabase
 import android.net.Uri
 import android.os.Build
 import android.os.Environment
 import android.provider.MediaStore
+import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
 import internet.billing.manager.InternetBillingApp
 import internet.billing.manager.MainActivity
+import internet.billing.manager.R
 import kotlinx.coroutines.*
 import org.json.JSONObject
 import java.io.File
@@ -125,6 +130,133 @@ object AutoBackupManager {
             delay(delayMs)
             performBackup(context.applicationContext)
         }
+    }
+
+    @Synchronized
+    fun performBackupForAllCompanies(context: Context): Int {
+        CompanyProfileManager.initialize(context)
+        val profiles = CompanyProfileManager.profiles
+        val activeId = CompanyProfileManager.activeCompanyId
+        var successCount = 0
+        for (profile in profiles) {
+            val ok = if (profile.id == activeId) {
+                performBackup(context)
+            } else {
+                performBackupForInactiveProfile(context, profile)
+            }
+            if (ok) successCount++
+        }
+        return successCount
+    }
+
+    @Synchronized
+    private fun performBackupForInactiveProfile(context: Context, profile: CompanyProfile): Boolean {
+        return try {
+            val sourceFile = context.getDatabasePath(profile.dbName)
+            if (!sourceFile.exists() || sourceFile.length() == 0L) return false
+
+            var custCount = 0
+            var billCount = 0
+            var payCount = 0
+            try {
+                SQLiteDatabase.openDatabase(sourceFile.absolutePath, null, SQLiteDatabase.OPEN_READWRITE).use { sdb ->
+                    try {
+                        sdb.rawQuery("PRAGMA wal_checkpoint(FULL)", null).use { it.moveToFirst() }
+                    } catch (_: Exception) {}
+                    try {
+                        sdb.rawQuery("SELECT COUNT(*) FROM customers", null).use { c ->
+                            if (c.moveToFirst()) custCount = c.getInt(0)
+                        }
+                        sdb.rawQuery("SELECT COUNT(*) FROM bill_entries WHERE customerId IN (SELECT id FROM customers)", null).use { c ->
+                            if (c.moveToFirst()) billCount = c.getInt(0)
+                        }
+                        sdb.rawQuery("SELECT COUNT(*) FROM payments", null).use { c ->
+                            if (c.moveToFirst()) payCount = c.getInt(0)
+                        }
+                    } catch (_: Exception) {}
+                }
+            } catch (_: Exception) {}
+
+            val backupFileName = CompanyProfileManager.getBackupFilenameForProfile(profile)
+            var anySaved = false
+            var bestFileSize = 0L
+
+            try {
+                val publicSaved = saveToPublicDownloadsWithName(context, sourceFile, backupFileName)
+                if (publicSaved != null && publicSaved.exists() && publicSaved.length() > 0L) {
+                    anySaved = true
+                    bestFileSize = publicSaved.length()
+                }
+            } catch (_: Exception) {}
+
+            try {
+                val extDir = context.getExternalFilesDir("backup")
+                if (extDir != null) {
+                    if (!extDir.exists()) extDir.mkdirs()
+                    val extTarget = File(extDir, backupFileName)
+                    copyFileAtomically(sourceFile, extTarget)
+                    if (extTarget.exists() && extTarget.length() > 0L) {
+                        anySaved = true
+                        if (bestFileSize == 0L) bestFileSize = extTarget.length()
+                    }
+                }
+            } catch (_: Exception) {}
+
+            try {
+                val internalDir = File(context.filesDir, "backup")
+                if (!internalDir.exists()) internalDir.mkdirs()
+                val internalTarget = File(internalDir, backupFileName)
+                copyFileAtomically(sourceFile, internalTarget)
+                if (internalTarget.exists() && internalTarget.length() > 0L) {
+                    anySaved = true
+                    if (bestFileSize == 0L) bestFileSize = internalTarget.length()
+                }
+            } catch (_: Exception) {}
+
+            if (anySaved) {
+                val prefs = context.getSharedPreferences(
+                    PREFS_NAME + CompanyProfileManager.getBackupPrefsSuffixForProfile(profile),
+                    Context.MODE_PRIVATE
+                )
+                prefs.edit()
+                    .putLong(KEY_LAST_BACKUP_TIME, System.currentTimeMillis())
+                    .putLong(KEY_LAST_BACKUP_SIZE, if (bestFileSize > 0L) bestFileSize else sourceFile.length())
+                    .putString(KEY_LAST_BACKUP_PATH, "Download/$PUBLIC_BACKUP_FOLDER/$backupFileName")
+                    .putInt(KEY_LAST_CUSTOMERS_COUNT, custCount)
+                    .putInt(KEY_LAST_BILLS_COUNT, billCount)
+                    .putInt(KEY_LAST_PAYMENTS_COUNT, payCount)
+                    .apply()
+                true
+            } else {
+                false
+            }
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    fun getBestAvailableBackupFileForProfile(context: Context, profile: CompanyProfile): File? {
+        if (profile.id == CompanyProfileManager.activeCompanyId) {
+            return prepareFreshBackupFile(context)
+        }
+        val backupFileName = CompanyProfileManager.getBackupFilenameForProfile(profile)
+        try {
+            val downloadsDir = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
+            val primaryFile = File(downloadsDir, "$PUBLIC_BACKUP_FOLDER/$backupFileName")
+            if (primaryFile.exists() && primaryFile.canRead() && primaryFile.length() > 0L) return primaryFile
+        } catch (_: Exception) {}
+        try {
+            val extDir = context.getExternalFilesDir("backup")
+            if (extDir != null) {
+                val extFile = File(extDir, backupFileName)
+                if (extFile.exists() && extFile.canRead() && extFile.length() > 0L) return extFile
+            }
+        } catch (_: Exception) {}
+        try {
+            val fallbackFile = File(context.filesDir, "backup/$backupFileName")
+            if (fallbackFile.exists() && fallbackFile.canRead() && fallbackFile.length() > 0L) return fallbackFile
+        } catch (_: Exception) {}
+        return null
     }
 
     /**
@@ -443,10 +575,14 @@ object AutoBackupManager {
      * using direct File write (when permitted) or MediaStore.Downloads on Android 10+.
      */
     private fun saveToPublicDownloads(context: Context, sourceFile: File): File? {
+        return saveToPublicDownloadsWithName(context, sourceFile, BACKUP_FILENAME)
+    }
+
+    private fun saveToPublicDownloadsWithName(context: Context, sourceFile: File, targetFileName: String): File? {
         val downloadDir = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
         val backupDir = File(downloadDir, PUBLIC_BACKUP_FOLDER)
         var fileSucceeded = false
-        val targetFile = File(backupDir, BACKUP_FILENAME)
+        val targetFile = File(backupDir, targetFileName)
 
         // Attempt direct File write if accessible (Android 8-9 or if MANAGE_EXTERNAL_STORAGE is granted)
         try {
@@ -465,7 +601,7 @@ object AutoBackupManager {
         // so we never create duplicate (1) files in the same folder.
         if (!fileSucceeded && Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             try {
-                writeToMediaStoreDownloads(context, sourceFile)
+                writeToMediaStoreDownloads(context, sourceFile, targetFileName)
             } catch (_: Exception) {}
         }
 
@@ -475,7 +611,11 @@ object AutoBackupManager {
     /**
      * Writes database bytes to MediaStore.Downloads on Android 10+ without requiring any permissions.
      */
-    private fun writeToMediaStoreDownloads(context: Context, sourceFile: File): Uri? {
+    private fun writeToMediaStoreDownloads(
+        context: Context,
+        sourceFile: File,
+        targetFileName: String = BACKUP_FILENAME
+    ): Uri? {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return null
         val resolver = context.contentResolver
         val collection = MediaStore.Downloads.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
@@ -484,7 +624,7 @@ object AutoBackupManager {
         // Search for existing file in MediaStore
         val projection = arrayOf(MediaStore.MediaColumns._ID)
         val selection = "${MediaStore.MediaColumns.DISPLAY_NAME} = ? AND (${MediaStore.MediaColumns.RELATIVE_PATH} = ? OR ${MediaStore.MediaColumns.RELATIVE_PATH} = ?)"
-        val selectionArgs = arrayOf(BACKUP_FILENAME, "$relativePath/", relativePath)
+        val selectionArgs = arrayOf(targetFileName, "$relativePath/", relativePath)
 
         var existingUri: Uri? = null
         try {
@@ -515,7 +655,7 @@ object AutoBackupManager {
 
         // Insert new entry into MediaStore
         val values = ContentValues().apply {
-            put(MediaStore.MediaColumns.DISPLAY_NAME, BACKUP_FILENAME)
+            put(MediaStore.MediaColumns.DISPLAY_NAME, targetFileName)
             put(MediaStore.MediaColumns.MIME_TYPE, "application/octet-stream")
             put(MediaStore.MediaColumns.RELATIVE_PATH, relativePath)
             put(MediaStore.MediaColumns.IS_PENDING, 1)
@@ -809,9 +949,9 @@ object AutoBackupManager {
             }
             val pendingIntent = PendingIntent.getBroadcast(context, ALARM_REQUEST_CODE, intent, flags)
 
-            // Target 02:30 AM every day
+            // Target 11:30 PM every day
             val calendar = Calendar.getInstance().apply {
-                set(Calendar.HOUR_OF_DAY, 2)
+                set(Calendar.HOUR_OF_DAY, 23)
                 set(Calendar.MINUTE, 30)
                 set(Calendar.SECOND, 0)
                 set(Calendar.MILLISECOND, 0)
@@ -929,5 +1069,82 @@ object AutoBackupManager {
         if (kb < 1024.0) return String.format(Locale.US, "%.1f KB", kb)
         val mb = kb / 1024.0
         return String.format(Locale.US, "%.1f MB", mb)
+    }
+
+    fun showBackupCompletedNotification(
+        context: Context,
+        localSuccessCount: Int,
+        totalCompanies: Int,
+        driveSuccessCount: Int = 0
+    ) {
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                val granted = ContextCompat.checkSelfPermission(
+                    context,
+                    Manifest.permission.POST_NOTIFICATIONS
+                ) == PackageManager.PERMISSION_GRANTED
+                if (!granted) return
+            }
+
+            val channelId = "ibm_auto_backup_channel"
+            val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return
+
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                val channel = NotificationChannel(
+                    channelId,
+                    "Auto Backup Notifications",
+                    NotificationManager.IMPORTANCE_DEFAULT
+                ).apply {
+                    description = "Daily 11:30 PM local and cloud backup notifications"
+                }
+                nm.createNotificationChannel(channel)
+            }
+
+            val launchIntent = Intent(context, MainActivity::class.java).apply {
+                flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+            }
+            val flags = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            } else {
+                PendingIntent.FLAG_UPDATE_CURRENT
+            }
+            val contentIntent = PendingIntent.getActivity(context, 4411, launchIntent, flags)
+
+            val isBangla = try {
+                internet.billing.manager.ui.localization.LanguageManager.isBengali()
+            } catch (_: Exception) {
+                true
+            }
+
+            val title = if (isBangla) {
+                "✅ অটো-ব্যাকআপ সম্পন্ন হয়েছে"
+            } else {
+                "✅ Auto-Backup Completed"
+            }
+
+            val drivePart = if (driveSuccessCount > 0) {
+                if (isBangla) " • Google Drive-এ $driveSuccessCount টি আপলোড" else " • $driveSuccessCount uploaded to Drive"
+            } else {
+                ""
+            }
+
+            val body = if (isBangla) {
+                "$localSuccessCount/$totalCount কোম্পানির ডাটা Download/IBM_BACKUP-এ সেভ হয়েছে$drivePart"
+            } else {
+                "$localSuccessCount/$totalCount company backups saved to Download/IBM_BACKUP$drivePart"
+            }
+
+            val notification = NotificationCompat.Builder(context, channelId)
+                .setSmallIcon(R.mipmap.ic_launcher)
+                .setContentTitle(title)
+                .setContentText(body)
+                .setStyle(NotificationCompat.BigTextStyle().bigText(body))
+                .setPriority(NotificationCompat.PRIORITY_DEFAULT)
+                .setAutoCancel(true)
+                .setContentIntent(contentIntent)
+                .build()
+
+            nm.notify(4411, notification)
+        } catch (_: Exception) {}
     }
 }

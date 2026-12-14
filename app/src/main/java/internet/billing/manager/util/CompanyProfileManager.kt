@@ -89,14 +89,20 @@ object CompanyProfileManager {
         return getActiveProfile().dbName
     }
 
+    fun getBackupFilenameForProfile(profile: CompanyProfile): String {
+        return if (profile.id == DEFAULT_ID) "IBM_AutoBackup.db" else "IBM_AutoBackup_${profile.id}.db"
+    }
+
+    fun getBackupPrefsSuffixForProfile(profile: CompanyProfile): String {
+        return if (profile.id == DEFAULT_ID) "" else "_${profile.id}"
+    }
+
     fun getActiveBackupFilename(): String {
-        val id = getActiveProfile().id
-        return if (id == DEFAULT_ID) "IBM_AutoBackup.db" else "IBM_AutoBackup_${id}.db"
+        return getBackupFilenameForProfile(getActiveProfile())
     }
 
     fun getBackupPrefsSuffix(): String {
-        val id = getActiveProfile().id
-        return if (id == DEFAULT_ID) "" else "_$id"
+        return getBackupPrefsSuffixForProfile(getActiveProfile())
     }
 
     fun addCompany(context: Context, name: String): CompanyProfile {
