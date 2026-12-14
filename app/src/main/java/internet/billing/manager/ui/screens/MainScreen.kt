@@ -193,6 +193,7 @@ fun MainScreen(
 
                 ActiveScreen.ADVANCED_FEATURES -> {
                     AdvancedFeaturesScreen(
+                        viewModel = viewModel,
                         onBack = {
                             currentScreen = ActiveScreen.SETTINGS
                             selectedNavTab = BottomNavScreen.MORE

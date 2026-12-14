@@ -14,12 +14,16 @@
       },
       "oauth_client": [
         {
-          "client_id": "590405464921-q32pqrivpba6pec5n9ksba8up3jces60.apps.googleusercontent.com",
+          "client_id": "590405464921-rkh4a4q865o5b5pl4moand7kn2l3a2fd.apps.googleusercontent.com",
           "client_type": 1,
           "android_info": {
             "package_name": "internet.billing.manager",
-            "certificate_hash": "8fd1a743d2263672e7f10b1001d3cbc954b89925"
+            "certificate_hash": "7884b5dbd69ed5b6b6cae2f05f4044cb45b809da"
           }
+        },
+        {
+          "client_id": "590405464921-74bn9u0lq3qvo9i4d0c05e9jcvr52fta.apps.googleusercontent.com",
+          "client_type": 3
         }
       ],
       "api_key": [
@@ -29,7 +33,12 @@
       ],
       "services": {
         "appinvite_service": {
-          "other_platform_oauth_client": []
+          "other_platform_oauth_client": [
+            {
+              "client_id": "590405464921-74bn9u0lq3qvo9i4d0c05e9jcvr52fta.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
         }
       }
     }

@@ -102,6 +102,16 @@ class BillingViewModel(
     val recentPayments: StateFlow<List<PaymentTransaction>> = repository.recentPayments
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
+    val selectedMonthPayments: StateFlow<List<PaymentTransaction>> = currentMonthYearKey.flatMapLatest { key ->
+        repository.getPaymentsForMonth(key)
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val currentRunningMonthPayments: StateFlow<List<PaymentTransaction>> = run {
+        val runningKey = SimpleDateFormat("yyyy-MM", Locale.getDefault()).format(Date())
+        repository.getPaymentsForMonth(runningKey)
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+    }
+
     val allPackages: StateFlow<List<InternetPackage>> = repository.allPackages
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 

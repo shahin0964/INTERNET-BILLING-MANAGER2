@@ -10,6 +10,10 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -19,13 +23,16 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import internet.billing.manager.ui.components.GlassCard
+import internet.billing.manager.ui.components.MonthlyReportSheetDialog
 import internet.billing.manager.ui.localization.LanguageManager
 import internet.billing.manager.ui.localization.appStrings
 import internet.billing.manager.ui.theme.*
+import internet.billing.manager.ui.viewmodel.BillingViewModel
 import internet.billing.manager.util.AutoSmsManager
 
 @Composable
 fun AdvancedFeaturesScreen(
+    viewModel: BillingViewModel,
     onBack: () -> Unit,
     onNavigateToAutoSms: () -> Unit,
     onNavigateToNetworkTools: () -> Unit,
@@ -33,6 +40,7 @@ fun AdvancedFeaturesScreen(
     modifier: Modifier = Modifier
 ) {
     val isBangla = LanguageManager.currentLanguage == internet.billing.manager.ui.localization.AppLanguage.BANGLA
+    var showMonthlySheetDialog by remember { mutableStateOf(false) }
 
     Column(
         modifier = modifier
@@ -128,7 +136,28 @@ fun AdvancedFeaturesScreen(
                     onClick = onNavigateToAutoSms
                 )
             }
+
+            // Row 4: Monthly Report Sheet (মাসিক হিসাব শিট)
+            item {
+                AdvancedFeatureRowCard(
+                    icon = Icons.Default.Assessment,
+                    iconTint = AccentGreen,
+                    title = if (isBangla) "মাসিক হিসাব শিট (Monthly Sheet)" else "Monthly Report Sheet",
+                    subtitle = if (isBangla) "যেকোনো মাসের কাস্টমার, বিল, আদায়, খরচ ও লাভের PDF / Excel শিট বের করুন" else "Export complete monthly billing & profit sheet as PDF or CSV",
+                    badgeText = "PDF/CSV",
+                    badgeColor = AccentGreen,
+                    showChevron = true,
+                    onClick = { showMonthlySheetDialog = true }
+                )
+            }
         }
+    }
+
+    if (showMonthlySheetDialog) {
+        MonthlyReportSheetDialog(
+            viewModel = viewModel,
+            onDismiss = { showMonthlySheetDialog = false }
+        )
     }
 }
 

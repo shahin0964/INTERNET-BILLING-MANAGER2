@@ -1129,9 +1129,9 @@ object AutoBackupManager {
             }
 
             val body = if (isBangla) {
-                "$localSuccessCount/$totalCount কোম্পানির ডাটা Download/IBM_BACKUP-এ সেভ হয়েছে$drivePart"
+                "$localSuccessCount/$totalCompanies কোম্পানির ডাটা Download/IBM_BACKUP-এ সেভ হয়েছে$drivePart"
             } else {
-                "$localSuccessCount/$totalCount company backups saved to Download/IBM_BACKUP$drivePart"
+                "$localSuccessCount/$totalCompanies company backups saved to Download/IBM_BACKUP$drivePart"
             }
 
             val notification = NotificationCompat.Builder(context, channelId)

@@ -35,6 +35,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
+import internet.billing.manager.ui.components.AppUpdateDialog
 import internet.billing.manager.ui.localization.LanguageManager
 import internet.billing.manager.ui.screens.AnimatedSplashScreen
 import internet.billing.manager.ui.screens.MainScreen
@@ -48,7 +49,9 @@ import internet.billing.manager.ui.theme.TextSecondary
 import internet.billing.manager.ui.theme.ThemeManager
 import internet.billing.manager.ui.viewmodel.BillingViewModel
 import internet.billing.manager.ui.viewmodel.BillingViewModelFactory
+import internet.billing.manager.util.AppUpdateManager
 import internet.billing.manager.util.AutoBackupManager
+import internet.billing.manager.util.UpdateCheckState
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -97,6 +100,9 @@ class MainActivity : ComponentActivity() {
                     contract = ActivityResultContracts.RequestPermission()
                 ) { }
 
+                var showAutoUpdatePopup by remember { mutableStateOf(false) }
+                var hasShownAutoUpdateThisLaunch by remember { mutableStateOf(false) }
+
                 LaunchedEffect(showSplash, showStoragePopup) {
                     if (!showSplash && !showStoragePopup && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                         val granted = ContextCompat.checkSelfPermission(
@@ -107,6 +113,25 @@ class MainActivity : ComponentActivity() {
                             prefs.edit().putBoolean("notif_prompt_asked", true).apply()
                             notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
                         }
+                    }
+                }
+
+                // Auto-check for GitHub updates on every app launch
+                LaunchedEffect(showSplash) {
+                    if (!showSplash) {
+                        AppUpdateManager.checkForUpdates(context)
+                    }
+                }
+
+                val currentUpdateState = AppUpdateManager.checkState
+                LaunchedEffect(currentUpdateState, showSplash, showStoragePopup) {
+                    if (!showSplash && !showStoragePopup &&
+                        !hasShownAutoUpdateThisLaunch &&
+                        currentUpdateState is UpdateCheckState.Success &&
+                        currentUpdateState.release.isUpdateAvailable
+                    ) {
+                        hasShownAutoUpdateThisLaunch = true
+                        showAutoUpdatePopup = true
                     }
                 }
 
@@ -209,6 +234,12 @@ class MainActivity : ComponentActivity() {
                                     }
                                 },
                                 containerColor = BgCard
+                            )
+                        }
+
+                        if (showAutoUpdatePopup && !showStoragePopup) {
+                            AppUpdateDialog(
+                                onDismiss = { showAutoUpdatePopup = false }
                             )
                         }
                     }

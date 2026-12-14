@@ -43,7 +43,7 @@ fun CollectionScreen(
     val outflow by viewModel.expenseOutflow.collectAsState()
     val ispSettings by viewModel.ispSettings.collectAsState()
     val dynamicBandwidthBill by viewModel.monthlyBandwidthBill.collectAsState()
-    val recentPayments by viewModel.recentPayments.collectAsState()
+    val recentPayments by viewModel.selectedMonthPayments.collectAsState()
     val allCustomers by viewModel.allCustomers.collectAsState()
 
     val totalDiscountThisMonth by viewModel.totalDiscountThisMonth.collectAsState()

@@ -1070,7 +1070,7 @@ fun BackupRestoreDialog(
 
                                     InfoRow(
                                         label = if (isBangla) "টার্গেট ফাইল" else "Target File",
-                                        value = "IBM_AutoBackup.db",
+                                        value = CompanyProfileManager.getActiveBackupFilename(),
                                         valueColor = TextPrimary
                                     )
 

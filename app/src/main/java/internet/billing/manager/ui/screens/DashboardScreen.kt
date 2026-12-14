@@ -75,7 +75,7 @@ fun DashboardScreen(
     val todayCollection by viewModel.totalCollectedToday.collectAsState()
     val totalDue by viewModel.totalOutstandingDue.collectAsState()
     val monthlyDiscount by viewModel.totalDiscountThisMonth.collectAsState()
-    val recentPayments by viewModel.recentPayments.collectAsState()
+    val recentPayments by viewModel.currentRunningMonthPayments.collectAsState()
     val monthDisplay by viewModel.currentMonthYearDisplay.collectAsState()
     var showCompanySwitcher by remember { mutableStateOf(false) }
     val activeProfile = CompanyProfileManager.getActiveProfile()

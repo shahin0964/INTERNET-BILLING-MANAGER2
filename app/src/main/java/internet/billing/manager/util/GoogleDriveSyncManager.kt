@@ -32,7 +32,7 @@ object GoogleDriveSyncManager {
 
     const val ALARM_REQUEST_CODE_CLOUD = 9933
     const val ACTION_CLOUD_BACKUP_1130PM = "internet.billing.manager.ACTION_CLOUD_BACKUP_1130PM"
-    const val CLIENT_ID = "590405464921-q32pqrivpba6pec5n9ksba8up3jces60.apps.googleusercontent.com"
+    const val CLIENT_ID = "590405464921-rkh4a4q865o5b5pl4moand7kn2l3a2fd.apps.googleusercontent.com"
     private val DRIVE_FILE_NAME: String
         get() = CompanyProfileManager.getActiveBackupFilename()
     private const val DRIVE_SCOPE = "oauth2:https://www.googleapis.com/auth/drive.file"
@@ -114,7 +114,10 @@ object GoogleDriveSyncManager {
     }
 
     fun getDriveBackupStatus(context: Context): GoogleDriveBackupStatus {
-        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        val prefs = context.getSharedPreferences(
+            PREFS_NAME + CompanyProfileManager.getBackupPrefsSuffix(),
+            Context.MODE_PRIVATE
+        )
         val timestamp = prefs.getLong(KEY_LAST_DRIVE_BACKUP_TIME, 0L)
         val size = prefs.getLong(KEY_LAST_DRIVE_BACKUP_SIZE, 0L)
         val fileId = prefs.getString(KEY_LAST_DRIVE_FILE_ID, null)
@@ -193,9 +196,15 @@ object GoogleDriveSyncManager {
      * Also updates the local 24/7 backup file on phone storage.
      */
     suspend fun uploadToDrive(context: Context): Result<String> = withContext(Dispatchers.IO) {
+        val activeProfile = CompanyProfileManager.getActiveProfile()
         val backupFile = AutoBackupManager.prepareFreshBackupFile(context)
             ?: return@withContext Result.failure(Exception("Could not prepare local database snapshot."))
-        uploadSpecificFileToDrive(context, DRIVE_FILE_NAME, backupFile)
+        uploadSpecificFileToDrive(
+            context = context,
+            targetFileName = DRIVE_FILE_NAME,
+            backupFile = backupFile,
+            prefsSuffix = CompanyProfileManager.getBackupPrefsSuffixForProfile(activeProfile)
+        )
     }
 
     suspend fun uploadAllCompaniesToDrive(context: Context): Int = withContext(Dispatchers.IO) {
@@ -204,7 +213,8 @@ object GoogleDriveSyncManager {
         for (profile in CompanyProfileManager.profiles) {
             val file = AutoBackupManager.getBestAvailableBackupFileForProfile(context, profile) ?: continue
             val fileName = CompanyProfileManager.getBackupFilenameForProfile(profile)
-            val res = uploadSpecificFileToDrive(context, fileName, file)
+            val suffix = CompanyProfileManager.getBackupPrefsSuffixForProfile(profile)
+            val res = uploadSpecificFileToDrive(context, fileName, file, suffix)
             if (res.isSuccess) uploaded++
         }
         uploaded
@@ -213,7 +223,8 @@ object GoogleDriveSyncManager {
     private suspend fun uploadSpecificFileToDrive(
         context: Context,
         targetFileName: String,
-        backupFile: File
+        backupFile: File,
+        prefsSuffix: String = ""
     ): Result<String> = withContext(Dispatchers.IO) {
         try {
             val token = getAccessToken(context)
@@ -244,7 +255,7 @@ object GoogleDriveSyncManager {
                 val code = conn.responseCode
                 conn.disconnect()
                 if (code in 200..299) {
-                    saveDriveBackupMetadata(context, fileId, System.currentTimeMillis(), fileBytes.size.toLong())
+                    saveDriveBackupMetadata(context, fileId, System.currentTimeMillis(), fileBytes.size.toLong(), prefsSuffix)
                     Result.success("Google Drive backup updated successfully (Overwrote $targetFileName).")
                 } else {
                     Result.failure(Exception("Google Drive upload failed with HTTP status $code"))
@@ -288,7 +299,7 @@ object GoogleDriveSyncManager {
                     conn.disconnect()
                     val resJson = JSONObject(resStr)
                     val fileId = resJson.getString("id")
-                    saveDriveBackupMetadata(context, fileId, System.currentTimeMillis(), fileBytes.size.toLong())
+                    saveDriveBackupMetadata(context, fileId, System.currentTimeMillis(), fileBytes.size.toLong(), prefsSuffix)
                     Result.success("Google Drive backup created successfully ($targetFileName).")
                 } else {
                     conn.disconnect()
@@ -502,8 +513,14 @@ object GoogleDriveSyncManager {
         }
     }
 
-    private fun saveDriveBackupMetadata(context: Context, fileId: String, timestamp: Long, size: Long) {
-        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+    private fun saveDriveBackupMetadata(
+        context: Context,
+        fileId: String,
+        timestamp: Long,
+        size: Long,
+        prefsSuffix: String = CompanyProfileManager.getBackupPrefsSuffix()
+    ) {
+        val prefs = context.getSharedPreferences(PREFS_NAME + prefsSuffix, Context.MODE_PRIVATE)
         prefs.edit()
             .putString(KEY_LAST_DRIVE_FILE_ID, fileId)
             .putLong(KEY_LAST_DRIVE_BACKUP_TIME, timestamp)
