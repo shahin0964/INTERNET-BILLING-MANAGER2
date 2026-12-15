@@ -140,10 +140,13 @@ class MainActivity : ComponentActivity() {
                     val observer = LifecycleEventObserver { _, event ->
                         if (event == Lifecycle.Event.ON_RESUME) {
                             if (AutoBackupManager.hasFullStoragePermission(context)) {
+                                val wasShowingPopup = showStoragePopup
                                 showStoragePopup = false
                                 CoroutineScope(Dispatchers.IO).launch {
                                     AutoBackupManager.ensurePublicBackupFolderExists()
-                                    AutoBackupManager.performBackup(context.applicationContext)
+                                    if (wasShowingPopup) {
+                                        AutoBackupManager.performBackup(context.applicationContext)
+                                    }
                                 }
                             }
                         }

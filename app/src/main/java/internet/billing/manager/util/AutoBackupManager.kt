@@ -112,7 +112,7 @@ object AutoBackupManager {
     fun initialize(context: Context) {
         ensurePublicBackupFolderExists()
         scheduleDailyBackupAlarm(context)
-        // If never backed up, run initial backup
+        // Only run initial backup if never backed up AND database actually has data
         val prefs = getBackupPrefs(context)
         val lastTime = prefs.getLong(KEY_LAST_BACKUP_TIME, 0L)
         if (lastTime == 0L || System.currentTimeMillis() - lastTime > 24 * 60 * 60 * 1000L) {
@@ -266,7 +266,7 @@ object AutoBackupManager {
      * Tier 3: Internal app storage (filesDir/backup/IBM_AutoBackup.db)
      */
     @Synchronized
-    fun performBackup(context: Context): Boolean {
+    fun performBackup(context: Context, forceOverwrite: Boolean = false): Boolean {
         return try {
             val app = context.applicationContext as InternetBillingApp
             val db = app.database
@@ -321,6 +321,18 @@ object AutoBackupManager {
             // 3. Source DB file
             val sourceFile = context.getDatabasePath(ACTIVE_DB_NAME)
             if (!sourceFile.exists()) return false
+
+            // Safety Guard: Never automatically overwrite an existing populated backup with an empty 0-record DB
+            if (!forceOverwrite && custCount == 0 && billCount == 0 && payCount == 0) {
+                val existingBackup = getBestAvailableBackupFile(context)
+                if (existingBackup != null && existingBackup.exists() && existingBackup.length() > 0L) {
+                    val existingCheck = validateBackupUri(context, Uri.fromFile(existingBackup))
+                    existingCheck.tempFile?.delete()
+                    if (existingCheck.isValid && (existingCheck.customerCount > 0 || existingCheck.billCount > 0 || existingCheck.paymentCount > 0)) {
+                        return false
+                    }
+                }
+            }
 
             var anySaved = false
             var bestFileSize = 0L
@@ -440,6 +452,21 @@ object AutoBackupManager {
         val formattedSize = formatBytes(size)
         val path = if (size > 0L) "Download/$PUBLIC_BACKUP_FOLDER/$BACKUP_FILENAME" else "Not generated yet"
 
+        var custCount = prefs.getInt(KEY_LAST_CUSTOMERS_COUNT, 0)
+        var billCount = prefs.getInt(KEY_LAST_BILLS_COUNT, 0)
+        var payCount = prefs.getInt(KEY_LAST_PAYMENTS_COUNT, 0)
+
+        // If prefs has 0 (e.g. fresh install) but a backup file exists on disk, read its actual counts
+        if (custCount == 0 && billCount == 0 && payCount == 0 && backupFile != null && backupFile.exists() && backupFile.length() > 0L) {
+            val check = validateBackupUri(context, Uri.fromFile(backupFile))
+            check.tempFile?.delete()
+            if (check.isValid) {
+                custCount = check.customerCount
+                billCount = check.billCount
+                payCount = check.paymentCount
+            }
+        }
+
         return BackupInfo(
             exists = (backupFile != null && backupFile.exists() && backupFile.length() > 0L) || size > 0L,
             timestampMillis = timestamp,
@@ -447,9 +474,9 @@ object AutoBackupManager {
             sizeBytes = size,
             formattedSize = formattedSize,
             filePath = path,
-            customerCount = prefs.getInt(KEY_LAST_CUSTOMERS_COUNT, 0),
-            billCount = prefs.getInt(KEY_LAST_BILLS_COUNT, 0),
-            paymentCount = prefs.getInt(KEY_LAST_PAYMENTS_COUNT, 0)
+            customerCount = custCount,
+            billCount = billCount,
+            paymentCount = payCount
         )
     }
 

@@ -466,14 +466,19 @@ fun BackupRestoreDialog(
                             onClick = {
                                 isBackingUp = true
                                 coroutineScope.launch {
-                                    withContext(Dispatchers.IO) {
-                                        AutoBackupManager.performBackup(context)
+                                    val ok = withContext(Dispatchers.IO) {
+                                        AutoBackupManager.performBackup(context, forceOverwrite = true)
                                     }
                                     refreshAll()
                                     isBackingUp = false
                                     Toast.makeText(
                                         context,
-                                        if (isBangla) "ব্যাকআপ সফল হয়েছে! IBM_AutoBackup.db আপডেট করা হয়েছে।" else "Backup successful! Overwrote IBM_AutoBackup.db",
+                                        if (ok) {
+                                            if (isBangla) "ব্যাকআপ সফল হয়েছে! ${CompanyProfileManager.getActiveBackupFilename()} আপডেট করা হয়েছে।"
+                                            else "Backup successful! Overwrote ${CompanyProfileManager.getActiveBackupFilename()}"
+                                        } else {
+                                            if (isBangla) "ব্যাকআপ ব্যর্থ হয়েছে!" else "Backup failed!"
+                                        },
                                         Toast.LENGTH_SHORT
                                     ).show()
                                 }
