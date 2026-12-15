@@ -105,17 +105,13 @@ jobs:
 
       - name: Prepare Release Notes
         run: |
-          if [ -f RELEASE_NOTES.md ] && [ -s RELEASE_NOTES.md ]; then
-            cat RELEASE_NOTES.md > release_body.md
-          else
-            echo "# 📱 INTERNET BILLING MANAGER (IBM) - v${{ env.VERSION_NAME }}" > release_body.md
-            echo "⚡ Latest release build automatically generated and published via GitHub Actions." >> release_body.md
-          fi
+          echo "**নতুন সংস্করণ:** \`v${{ env.VERSION_NAME }}\` (Build #${{ env.VERSION_CODE }})" > release_body.md
           echo "" >> release_body.md
-          echo "---" >> release_body.md
-          echo "**বিল্ড সংস্করণ**: \`v${{ env.VERSION_NAME }}\` (Build #${{ env.VERSION_CODE }})" >> release_body.md
-          echo "**কমিট**: [${{ github.sha }}](${{ github.server_url }}/${{ github.repository }}/commit/${{ github.sha }})" >> release_body.md
-          echo "**কমিট বার্তা**: ${{ github.event.head_commit.message }}" >> release_body.md
+          if [ -f RELEASE_NOTES.md ] && [ -s RELEASE_NOTES.md ]; then
+            cat RELEASE_NOTES.md >> release_body.md
+          else
+            echo "• সর্বশেষ পরিবর্তন: ${{ github.event.head_commit.message }}" >> release_body.md
+          fi
 
       - name: Update GitHub Release
         uses: ncipollo/release-action@v1
