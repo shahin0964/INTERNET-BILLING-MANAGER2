@@ -294,7 +294,7 @@ fun AddEditCustomerDialog(
                         OutlinedTextField(
                             value = area,
                             onValueChange = { area = it },
-                            label = { Text(if (isBangla) "Area (ঐচ্ছিক)" else "Area (Optional)", color = TextSecondary) },
+                            label = { Text("Area (Optional)", color = TextSecondary) },
                             placeholder = { Text("e.g. Paikpara", color = TextMuted) },
                             singleLine = true,
                             textStyle = dialogTextStyle,
@@ -305,7 +305,7 @@ fun AddEditCustomerDialog(
                         OutlinedTextField(
                             value = nidNumber,
                             onValueChange = { nidNumber = it },
-                            label = { Text(if (isBangla) "NID (ঐচ্ছিক)" else "NID (Optional)", color = TextSecondary) },
+                            label = { Text("NID (Optional)", color = TextSecondary) },
                             placeholder = { Text("NID Number", color = TextMuted) },
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                             singleLine = true,
