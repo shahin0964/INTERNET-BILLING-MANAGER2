@@ -57,7 +57,7 @@ jobs:
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: |
           set -o pipefail
-          ./gradlew :app:assembleRelease -PversionCode=${{ env.VERSION_CODE }} -PversionName=${{ env.VERSION_NAME }} --no-daemon --stacktrace 2>&1 | tee build_log.txt
+          ./gradlew :app:assembleRelease :app:bundleRelease -PversionCode=${{ env.VERSION_CODE }} -PversionName=${{ env.VERSION_NAME }} --no-daemon --stacktrace 2>&1 | tee build_log.txt
 
       - name: Verify APK Signature
         run: |
@@ -96,6 +96,12 @@ jobs:
           if [ -n "$APK_FILE" ] && [ -f "$APK_FILE" ]; then
             cp "$APK_FILE" release-artifacts/IBM-latest.apk
             cp "$APK_FILE" "release-artifacts/IBM-v${{ env.VERSION_NAME }}.apk"
+            AAB_FILE=$(find app/build/outputs/bundle/release -type f -name "*.aab" 2>/dev/null | head -n 1)
+            if [ -n "$AAB_FILE" ] && [ -f "$AAB_FILE" ]; then
+              cp "$AAB_FILE" release-artifacts/IBM-latest.aab
+              cp "$AAB_FILE" "release-artifacts/IBM-v${{ env.VERSION_NAME }}.aab"
+              echo "Found AAB: $AAB_FILE"
+            fi
             echo "Successfully prepared release artifacts"
             ls -lh release-artifacts/
           else
