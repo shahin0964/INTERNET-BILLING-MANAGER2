@@ -46,6 +46,20 @@ fun ReceiptCustomizationScreen(
         mutableStateOf(ReceiptCustomizationManager.getSettings(context))
     }
 
+    // Auto-fill Company Name & Tagline from Business Information if empty
+    LaunchedEffect(ispSettings) {
+        val bizCompany = ispSettings?.companyName?.takeIf {
+            it.isNotBlank() && !it.equals("U-turn Technologies", ignoreCase = true)
+        }.orEmpty()
+        val bizTagline = ispSettings?.tagline?.takeIf { it.isNotBlank() }.orEmpty()
+        if (settings.companyName.isBlank() && bizCompany.isNotBlank()) {
+            settings = settings.copy(companyName = bizCompany)
+        }
+        if (settings.companyTagline.isBlank() && bizTagline.isNotBlank()) {
+            settings = settings.copy(companyTagline = bizTagline)
+        }
+    }
+
     val dialogTextFieldColors = OutlinedTextFieldDefaults.colors(
         focusedBorderColor = AccentCyan,
         unfocusedBorderColor = CardBorder,
