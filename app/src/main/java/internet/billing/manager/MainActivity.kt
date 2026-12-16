@@ -102,7 +102,7 @@ class MainActivity : ComponentActivity() {
 
                 var showAutoUpdatePopup by remember { mutableStateOf(false) }
                 var lastPromptedVersionTag by remember { mutableStateOf("") }
-                var lastUpdateCheckMillis by remember { mutableLongStateOf(0L) }
+                var lastUpdateCheckMillis by remember { mutableStateOf(0L) }
 
                 LaunchedEffect(showSplash, showStoragePopup) {
                     if (!showSplash && !showStoragePopup && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
