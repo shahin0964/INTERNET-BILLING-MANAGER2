@@ -1218,7 +1218,7 @@ fun EditBusinessInfoDialog(
     onDismiss: () -> Unit,
     onSave: (IspSettings) -> Unit
 ) {
-    val initialName = currentSettings?.companyName?.takeIf { !it.equals("U-turn Technologies", ignoreCase = true) } ?: ""
+    val initialName = currentSettings?.companyName ?: ""
     val initialPhone = currentSettings?.phone?.takeIf { it != "01700000000" } ?: ""
     val initialCurrency = currentSettings?.currencySymbol?.ifBlank { "৳" } ?: "৳"
     val initialEmail = currentSettings?.email ?: ""
@@ -1237,7 +1237,7 @@ fun EditBusinessInfoDialog(
     LaunchedEffect(currentSettings) {
         if (currentSettings != null) {
             if (companyName.isBlank()) {
-                companyName = currentSettings.companyName.takeIf { !it.equals("U-turn Technologies", ignoreCase = true) } ?: ""
+                companyName = currentSettings.companyName
             }
             if (phone.isBlank()) {
                 phone = currentSettings.phone.takeIf { it != "01700000000" } ?: ""

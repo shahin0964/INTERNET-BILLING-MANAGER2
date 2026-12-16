@@ -190,7 +190,7 @@ object AutoSmsManager {
             ReceiptCustomizationSettings()
         }
         val company = ispSettings?.companyName?.takeIf {
-            it.isNotBlank() && !it.equals("U-turn Technologies", ignoreCase = true)
+            it.isNotBlank()
         } ?: receiptSettings.companyName.takeIf { it.isNotBlank() } ?: "Internet Billing Manager"
         val phone = ispSettings?.phone?.takeIf { it.isNotBlank() && it != "01700000000" } ?: ""
         val bkash = receiptSettings.bkashNumber.trim()

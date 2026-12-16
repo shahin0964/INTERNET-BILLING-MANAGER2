@@ -42,7 +42,7 @@ object ReceiptBitmapGenerator {
 
         // 2. Company Info & Metadata
         val companyName = receiptSettings.companyName.ifBlank {
-            ispSettings?.companyName?.takeIf { it.isNotBlank() && !it.equals("U-turn Technologies", ignoreCase = true) }
+            ispSettings?.companyName?.takeIf { it.isNotBlank() }
                 ?: "Internet Service Provider"
         }
         val tagline = receiptSettings.companyTagline.ifBlank {

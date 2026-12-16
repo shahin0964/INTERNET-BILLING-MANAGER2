@@ -153,7 +153,7 @@ fun DashboardScreen(
                     Spacer(modifier = Modifier.width(10.dp))
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = ispSettings?.companyName?.takeIf { it.isNotBlank() && !it.equals("U-turn Technologies", ignoreCase = true) } ?: "Internet Billing Manager",
+                            text = ispSettings?.companyName?.takeIf { it.isNotBlank() } ?: "Internet Billing Manager",
                             color = TextPrimary,
                             fontWeight = FontWeight.Bold,
                             fontSize = 14.5.sp

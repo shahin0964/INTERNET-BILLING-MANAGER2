@@ -105,15 +105,13 @@ abstract class AppDatabase : RoomDatabase() {
                 super.onOpen(db)
                 INSTANCE?.let { database ->
                     scope.launch(Dispatchers.IO) {
-                        // Purge legacy fake settings if present in existing database
+                        // Purge legacy placeholder phone if present in existing database
                         val settings = database.settingsDao().getSettingsSync()
-                        if (settings != null && (settings.companyName.equals("U-turn Technologies", ignoreCase = true) || settings.phone == "01700000000")) {
+                        if (settings != null && settings.phone == "01700000000") {
                             database.settingsDao().insertOrUpdate(
                                 settings.copy(
-                                    companyName = "",
-                                    tagline = "",
                                     phone = "",
-                                    address = ""
+                                    address = if (settings.address.equals("Dhaka, Bangladesh", ignoreCase = true)) "" else settings.address
                                 )
                             )
                         }

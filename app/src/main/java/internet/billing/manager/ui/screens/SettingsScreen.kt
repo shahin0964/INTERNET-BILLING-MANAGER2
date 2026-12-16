@@ -123,7 +123,7 @@ fun SettingsScreen(
                     SettingsRowItem(
                         icon = Icons.Default.Business,
                         title = appStrings.ispBusinessInfo,
-                        subtitle = ispSettings?.companyName?.takeIf { it.isNotBlank() && !it.equals("U-turn Technologies", ignoreCase = true) } ?: appStrings.tapToManage,
+                        subtitle = ispSettings?.companyName?.takeIf { it.isNotBlank() } ?: appStrings.tapToManage,
                         iconTint = AccentCyan,
                         onClick = { viewModel.showEditBusinessInfoDialog = true }
                     )

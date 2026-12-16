@@ -119,7 +119,7 @@ fun PaymentReceiptPopup(
                             ) {
                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                     val effectiveCompanyName = receiptSettings.companyName.ifBlank {
-                                        ispSettings?.companyName?.takeIf { it.isNotBlank() && !it.equals("U-turn Technologies", ignoreCase = true) }
+                                        ispSettings?.companyName?.takeIf { it.isNotBlank() }
                                             ?: if (isBangla) "কোম্পানির নাম" else "Company Name"
                                     }
                                     val effectiveTagline = receiptSettings.companyTagline.ifBlank {

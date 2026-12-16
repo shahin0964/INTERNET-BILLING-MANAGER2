@@ -49,7 +49,7 @@ fun ReceiptCustomizationScreen(
     // Auto-fill Company Name & Tagline from Business Information if empty
     LaunchedEffect(ispSettings) {
         val bizCompany = ispSettings?.companyName?.takeIf {
-            it.isNotBlank() && !it.equals("U-turn Technologies", ignoreCase = true)
+            it.isNotBlank()
         }.orEmpty()
         val bizTagline = ispSettings?.tagline?.takeIf { it.isNotBlank() }.orEmpty()
         if (settings.companyName.isBlank() && bizCompany.isNotBlank()) {
@@ -376,7 +376,7 @@ fun ReceiptCustomizationScreen(
                             value = settings.companyName,
                             onValueChange = { settings = settings.copy(companyName = it) },
                             placeholder = {
-                                val hint = ispSettings?.companyName?.takeIf { it.isNotBlank() && !it.equals("U-turn Technologies", ignoreCase = true) }
+                                val hint = ispSettings?.companyName?.takeIf { it.isNotBlank() }
                                     ?: if (isBangla) "কোম্পানির নাম লিখুন (ডিফল্ট: সেটিংসের নাম)" else "Enter company name (default: Settings)"
                                 Text(hint, color = TextMuted)
                             },
@@ -728,7 +728,7 @@ fun ReceiptCustomizationScreen(
                                     modifier = Modifier.weight(1.1f)
                                 ) {
                                     val effectiveCompanyName = settings.companyName.ifBlank {
-                                        ispSettings?.companyName?.takeIf { it.isNotBlank() && !it.equals("U-turn Technologies", ignoreCase = true) }
+                                        ispSettings?.companyName?.takeIf { it.isNotBlank() }
                                             ?: if (isBangla) "কোম্পানির নাম" else "Company Name"
                                     }
                                     val effectiveTagline = settings.companyTagline.ifBlank {
