@@ -224,15 +224,106 @@ object AppUpdateManager {
                         checkState = UpdateCheckState.Success(releaseInfo)
                     }
                 } else {
+                    // Fallback to GitHub Web Releases redirect (never hits 60/hr API rate limit HTTP 403)
+                    val fallbackRelease = checkViaWebFallback(context)
                     withContext(Dispatchers.Main) {
-                        checkState = UpdateCheckState.Error("Server returned HTTP $responseCode")
+                        checkState = if (fallbackRelease != null) {
+                            UpdateCheckState.Success(fallbackRelease)
+                        } else {
+                            UpdateCheckState.Error("Server returned HTTP $responseCode")
+                        }
                     }
                 }
             } catch (e: Exception) {
+                val fallbackRelease = try {
+                    checkViaWebFallback(context)
+                } catch (_: Exception) {
+                    null
+                }
                 withContext(Dispatchers.Main) {
-                    checkState = UpdateCheckState.Error(e.localizedMessage ?: "Network connection error")
+                    checkState = if (fallbackRelease != null) {
+                        UpdateCheckState.Success(fallbackRelease)
+                    } else {
+                        UpdateCheckState.Error(e.localizedMessage ?: "Network connection error")
+                    }
                 }
             }
+        }
+    }
+
+    private fun checkViaWebFallback(context: Context): GitHubReleaseInfo? {
+        return try {
+            val latestUrl = URL("https://github.com/$GITHUB_REPO/releases/latest")
+            val conn = (latestUrl.openConnection() as HttpURLConnection).apply {
+                requestMethod = "GET"
+                instanceFollowRedirects = true
+                setRequestProperty("User-Agent", "InternetBillingManager-Android")
+                connectTimeout = 12000
+                readTimeout = 15000
+            }
+            val code = conn.responseCode
+            val finalUrl = conn.url?.toString() ?: ""
+            conn.disconnect()
+            if (code !in 200..399) return null
+
+            val tagName = finalUrl.substringAfter("/releases/tag/", "")
+                .substringBefore("?")
+                .substringBefore("#")
+                .trim()
+            if (tagName.isBlank()) return null
+
+            val apkDownloadUrl = "https://github.com/$GITHUB_REPO/releases/download/$tagName/IBM-latest.apk"
+            var apkSize = 0L
+            try {
+                val headConn = (URL(apkDownloadUrl).openConnection() as HttpURLConnection).apply {
+                    requestMethod = "HEAD"
+                    instanceFollowRedirects = true
+                    setRequestProperty("User-Agent", "InternetBillingManager-Android")
+                    connectTimeout = 8000
+                    readTimeout = 8000
+                }
+                if (headConn.responseCode in 200..399) {
+                    apkSize = headConn.contentLengthLong.coerceAtLeast(0L)
+                }
+                headConn.disconnect()
+            } catch (_: Exception) {}
+
+            var changelog = ""
+            try {
+                val notesUrl = URL("https://raw.githubusercontent.com/$GITHUB_REPO/$tagName/RELEASE_NOTES.md")
+                val notesConn = (notesUrl.openConnection() as HttpURLConnection).apply {
+                    requestMethod = "GET"
+                    connectTimeout = 8000
+                    readTimeout = 8000
+                }
+                if (notesConn.responseCode == 200) {
+                    changelog = notesConn.inputStream.bufferedReader().use { it.readText() }.trim()
+                }
+                notesConn.disconnect()
+            } catch (_: Exception) {}
+
+            val localVersion = getCurrentVersionName(context)
+            val cleanRemoteVersion = parseVersionString(tagName)
+            val cleanLocalVersion = parseVersionString(localVersion)
+            val isNewer = isRemoteVersionNewer(cleanLocalVersion, cleanRemoteVersion)
+            val displayVersion = if (cleanRemoteVersion.isNotBlank()) "v$cleanRemoteVersion" else tagName
+
+            GitHubReleaseInfo(
+                tagName = tagName,
+                title = displayVersion,
+                displayVersion = displayVersion,
+                publishedAt = "",
+                updatedAt = "",
+                releaseDateFormatted = "Latest Release",
+                changelog = changelog.ifBlank { "New update $displayVersion is available." },
+                apkName = "IBM-latest.apk",
+                apkDownloadUrl = apkDownloadUrl,
+                apkSizeBytes = apkSize,
+                apkSizeFormatted = formatBytes(apkSize),
+                isUpdateAvailable = isNewer
+            )
+        } catch (_: Exception) {
+            null
         }
     }
 
