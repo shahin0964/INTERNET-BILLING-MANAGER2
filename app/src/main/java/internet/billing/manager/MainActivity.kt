@@ -101,7 +101,8 @@ class MainActivity : ComponentActivity() {
                 ) { }
 
                 var showAutoUpdatePopup by remember { mutableStateOf(false) }
-                var hasShownAutoUpdateThisLaunch by remember { mutableStateOf(false) }
+                var lastPromptedVersionTag by remember { mutableStateOf("") }
+                var lastUpdateCheckMillis by remember { mutableLongStateOf(0L) }
 
                 LaunchedEffect(showSplash, showStoragePopup) {
                     if (!showSplash && !showStoragePopup && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
@@ -119,6 +120,7 @@ class MainActivity : ComponentActivity() {
                 // Auto-check for GitHub updates on every app launch
                 LaunchedEffect(showSplash) {
                     if (!showSplash) {
+                        lastUpdateCheckMillis = System.currentTimeMillis()
                         AppUpdateManager.checkForUpdates(context)
                     }
                 }
@@ -126,16 +128,16 @@ class MainActivity : ComponentActivity() {
                 val currentUpdateState = AppUpdateManager.checkState
                 LaunchedEffect(currentUpdateState, showSplash, showStoragePopup) {
                     if (!showSplash && !showStoragePopup &&
-                        !hasShownAutoUpdateThisLaunch &&
                         currentUpdateState is UpdateCheckState.Success &&
-                        currentUpdateState.release.isUpdateAvailable
+                        currentUpdateState.release.isUpdateAvailable &&
+                        currentUpdateState.release.tagName != lastPromptedVersionTag
                     ) {
-                        hasShownAutoUpdateThisLaunch = true
+                        lastPromptedVersionTag = currentUpdateState.release.tagName
                         showAutoUpdatePopup = true
                     }
                 }
 
-                // Re-check permission when returning from Android Settings
+                // Re-check permission & updates when returning from background or Settings
                 DisposableEffect(lifecycleOwner) {
                     val observer = LifecycleEventObserver { _, event ->
                         if (event == Lifecycle.Event.ON_RESUME) {
@@ -147,6 +149,17 @@ class MainActivity : ComponentActivity() {
                                     if (wasShowingPopup) {
                                         AutoBackupManager.performBackup(context.applicationContext)
                                     }
+                                }
+                            }
+                            val now = System.currentTimeMillis()
+                            if (!showSplash &&
+                                !AppUpdateManager.isDownloading &&
+                                AppUpdateManager.checkState !is UpdateCheckState.Checking &&
+                                (now - lastUpdateCheckMillis) > 15_000L
+                            ) {
+                                lastUpdateCheckMillis = now
+                                CoroutineScope(Dispatchers.Main).launch {
+                                    AppUpdateManager.checkForUpdates(context)
                                 }
                             }
                         }

@@ -138,6 +138,8 @@ object AppUpdateManager {
                 val url = URL(RELEASES_API_URL)
                 val connection = (url.openConnection() as HttpURLConnection).apply {
                     requestMethod = "GET"
+                    useCaches = false
+                    setRequestProperty("Cache-Control", "no-cache")
                     setRequestProperty("Accept", "application/vnd.github.v3+json")
                     setRequestProperty("User-Agent", "InternetBillingManager-Android")
                     connectTimeout = 12000
@@ -256,7 +258,9 @@ object AppUpdateManager {
             val latestUrl = URL("https://github.com/$GITHUB_REPO/releases/latest")
             val conn = (latestUrl.openConnection() as HttpURLConnection).apply {
                 requestMethod = "GET"
+                useCaches = false
                 instanceFollowRedirects = true
+                setRequestProperty("Cache-Control", "no-cache")
                 setRequestProperty("User-Agent", "InternetBillingManager-Android")
                 connectTimeout = 12000
                 readTimeout = 15000
@@ -293,6 +297,8 @@ object AppUpdateManager {
                 val notesUrl = URL("https://raw.githubusercontent.com/$GITHUB_REPO/$tagName/RELEASE_NOTES.md")
                 val notesConn = (notesUrl.openConnection() as HttpURLConnection).apply {
                     requestMethod = "GET"
+                    useCaches = false
+                    setRequestProperty("Cache-Control", "no-cache")
                     connectTimeout = 8000
                     readTimeout = 8000
                 }

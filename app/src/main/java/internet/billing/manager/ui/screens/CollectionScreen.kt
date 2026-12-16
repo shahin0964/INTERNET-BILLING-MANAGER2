@@ -1,6 +1,7 @@
 package internet.billing.manager.ui.screens
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -45,6 +46,20 @@ fun CollectionScreen(
     val dynamicBandwidthBill by viewModel.monthlyBandwidthBill.collectAsState()
     val recentPayments by viewModel.selectedMonthPayments.collectAsState()
     val allCustomers by viewModel.allCustomers.collectAsState()
+
+    var selectedPaymentMethodFilter by remember { mutableStateOf("All") }
+    var showPaymentFilterMenu by remember { mutableStateOf(false) }
+    val paymentFilterOptions = listOf("All", "Cash", "bKash", "Nagad", "Bank")
+
+    val filteredPayments = remember(recentPayments, selectedPaymentMethodFilter) {
+        if (selectedPaymentMethodFilter == "All") {
+            recentPayments
+        } else {
+            recentPayments.filter {
+                it.paymentMethod.equals(selectedPaymentMethodFilter, ignoreCase = true)
+            }
+        }
+    }
 
     val totalDiscountThisMonth by viewModel.totalDiscountThisMonth.collectAsState()
     val bandwidthBill = if (dynamicBandwidthBill > 0.0) dynamicBandwidthBill else (ispSettings?.bandwidthBill ?: 0.0)
@@ -389,15 +404,92 @@ fun CollectionScreen(
                     fontSize = 13.5.sp,
                     fontWeight = FontWeight.Bold
                 )
-                Text(
-                    text = "${recentPayments.size} entries",
-                    color = TextMuted,
-                    fontSize = 10.5.sp
-                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    val isMethodFiltered = selectedPaymentMethodFilter != "All"
+                    Box {
+                        Row(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(50))
+                                .background(
+                                    if (isMethodFiltered) AccentCyan.copy(alpha = 0.18f) else BgCard
+                                )
+                                .border(
+                                    width = 1.dp,
+                                    color = if (isMethodFiltered) AccentCyan else CardBorder,
+                                    shape = RoundedCornerShape(50)
+                                )
+                                .clickable { showPaymentFilterMenu = true }
+                                .padding(horizontal = if (isMethodFiltered) 8.dp else 6.dp, vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.FilterList,
+                                contentDescription = "Filter Payment Method",
+                                tint = if (isMethodFiltered) AccentCyan else TextSecondary,
+                                modifier = Modifier.size(14.dp)
+                            )
+                            if (isMethodFiltered) {
+                                Text(
+                                    text = selectedPaymentMethodFilter,
+                                    color = AccentCyan,
+                                    fontSize = 10.sp,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                        }
+
+                        DropdownMenu(
+                            expanded = showPaymentFilterMenu,
+                            onDismissRequest = { showPaymentFilterMenu = false },
+                            modifier = Modifier.background(BgCard)
+                        ) {
+                            paymentFilterOptions.forEach { method ->
+                                val selected = selectedPaymentMethodFilter == method
+                                DropdownMenuItem(
+                                    text = {
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                        ) {
+                                            Text(
+                                                text = method,
+                                                color = if (selected) AccentCyan else TextPrimary,
+                                                fontSize = 13.sp,
+                                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal
+                                            )
+                                            if (selected) {
+                                                Icon(
+                                                    imageVector = Icons.Default.Check,
+                                                    contentDescription = null,
+                                                    tint = AccentCyan,
+                                                    modifier = Modifier.size(15.dp)
+                                                )
+                                            }
+                                        }
+                                    },
+                                    onClick = {
+                                        selectedPaymentMethodFilter = method
+                                        showPaymentFilterMenu = false
+                                    }
+                                )
+                            }
+                        }
+                    }
+
+                    Text(
+                        text = "${filteredPayments.size} entries",
+                        color = TextMuted,
+                        fontSize = 10.5.sp
+                    )
+                }
             }
         }
 
-        if (recentPayments.isEmpty()) {
+        if (filteredPayments.isEmpty()) {
             item {
                 GlassCard(
                     modifier = Modifier.fillMaxWidth(),
@@ -431,7 +523,7 @@ fun CollectionScreen(
                 }
             }
         } else {
-            items(recentPayments, key = { it.id }) { tx ->
+            items(filteredPayments, key = { it.id }) { tx ->
                 val dateStr = remember(tx.dateMillis) {
                     SimpleDateFormat("dd MMM yyyy, hh:mm a", Locale.getDefault()).format(Date(tx.dateMillis))
                 }
