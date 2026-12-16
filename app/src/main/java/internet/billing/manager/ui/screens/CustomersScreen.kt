@@ -26,6 +26,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import internet.billing.manager.data.model.Customer
+import internet.billing.manager.data.model.IspSettings
 import internet.billing.manager.ui.components.CustomerDetailsDialog
 import internet.billing.manager.ui.components.CustomerStatusBadge
 import internet.billing.manager.ui.components.GlassCard
@@ -33,6 +34,8 @@ import internet.billing.manager.ui.localization.LanguageManager
 import internet.billing.manager.ui.localization.appStrings
 import internet.billing.manager.ui.theme.*
 import internet.billing.manager.ui.viewmodel.BillingViewModel
+import internet.billing.manager.util.AutoSmsManager
+import internet.billing.manager.util.ReceiptCustomizationManager
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -49,6 +52,7 @@ fun CustomersScreen(
     val activeCount by viewModel.activeCustomerCount.collectAsState()
     val suspendedCount by viewModel.suspendedCustomerCount.collectAsState()
     val inactiveCount by viewModel.inactiveCustomerCount.collectAsState()
+    val ispSettings by viewModel.ispSettings.collectAsState()
 
     Column(
         modifier = modifier
@@ -207,7 +211,7 @@ fun CustomersScreen(
                             viewModel.selectedCustomerForDetails = customer
                         },
                         onCall = { launchPhoneCall(context, customer.phone) },
-                        onSms = { launchSms(context, customer.phone, customer.name, customer.dueAmount) },
+                        onSms = { launchSms(context, customer, ispSettings) },
                         onWhatsApp = { launchWhatsApp(context, customer.phone) },
                         onEdit = {
                             viewModel.customerToEdit = customer
@@ -482,13 +486,30 @@ private fun launchPhoneCall(context: Context, phone: String) {
     }
 }
 
-private fun launchSms(context: Context, phone: String, name: String, due: Double) {
+private fun launchSms(context: Context, customer: Customer, ispSettings: IspSettings?) {
+    val phone = customer.phone
     if (phone.isBlank()) {
         Toast.makeText(context, "No phone number available", Toast.LENGTH_SHORT).show()
         return
     }
     try {
-        val msg = "Dear $name, your Internet bill due is ৳${due.toInt()}. Please pay soon. Thank you."
+        val rawTemplate = AutoSmsManager.getTemplateText("bill_generated", context)
+        var msg = AutoSmsManager.formatMessage(
+            template = rawTemplate,
+            customer = customer,
+            ispSettings = ispSettings
+        )
+        val receiptSettings = ReceiptCustomizationManager.getSettings(context)
+        val bkash = receiptSettings.bkashNumber.trim()
+        val nagad = receiptSettings.nagadNumber.trim()
+        val extraParts = buildList {
+            if (bkash.isNotEmpty() && !msg.contains(bkash)) add("bKash: $bkash")
+            if (nagad.isNotEmpty() && !msg.contains(nagad)) add("Nagad: $nagad")
+        }
+        if (extraParts.isNotEmpty()) {
+            msg = "$msg\nপেমেন্ট: ${extraParts.joinToString(", ")}"
+        }
+
         val intent = Intent(Intent.ACTION_SENDTO, Uri.parse("smsto:$phone")).apply {
             putExtra("sms_body", msg)
         }

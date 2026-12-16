@@ -10,6 +10,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -24,6 +26,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
@@ -470,7 +473,9 @@ fun BulkSmsSendDialog(
     val coroutineScope = rememberCoroutineScope()
 
     var selectedTemplateKey by remember { mutableStateOf(AutoSmsManager.defaultTemplates.first().key) }
-    var targetGroup by remember { mutableStateOf("All") } // "All", "Active", "Due"
+    var targetGroup by remember { mutableStateOf("All") } // "All", "Active", "Due", "Selected"
+    var selectedCustomerIds by remember { mutableStateOf(setOf<Long>()) }
+    var customerPickerSearch by remember { mutableStateOf("") }
     var isSendingInProgress by remember { mutableStateOf(false) }
     var sendProgressCurrent by remember { mutableStateOf(0) }
     var sendProgressTotal by remember { mutableStateOf(0) }
@@ -759,33 +764,151 @@ fun BulkSmsSendDialog(
                 val allWithPhone = allCustomers.filter { it.phone.isNotBlank() }
                 val activeWithPhone = allCustomers.filter { it.phone.isNotBlank() && it.status == Customer.STATUS_ACTIVE }
                 val dueWithPhone = allCustomers.filter { it.phone.isNotBlank() && it.dueAmount > 0 }
+                val selectedWithPhone = allWithPhone.filter { it.id in selectedCustomerIds }
 
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    listOf(
-                        Triple("All", "${appStrings.targetAll} (${allWithPhone.size})", allWithPhone),
-                        Triple("Active", "${appStrings.targetActiveOnly} (${activeWithPhone.size})", activeWithPhone),
-                        Triple("Due", "${appStrings.targetDueOnly} (${dueWithPhone.size})", dueWithPhone)
-                    ).forEach { (key, label, _) ->
-                        val isSelected = targetGroup == key
-                        Box(
-                            modifier = Modifier
-                                .weight(1f)
-                                .clip(RoundedCornerShape(8.dp))
-                                .background(if (isSelected) AccentCyan.copy(alpha = 0.2f) else BgCardLight)
-                                .border(1.dp, if (isSelected) AccentCyan else CardBorder, RoundedCornerShape(8.dp))
-                                .clickable { targetGroup = key }
-                                .padding(vertical = 8.dp),
-                            contentAlignment = Alignment.Center
+                val audienceOptions = listOf(
+                    "All" to "${appStrings.targetAll} (${allWithPhone.size})",
+                    "Active" to "${appStrings.targetActiveOnly} (${activeWithPhone.size})",
+                    "Due" to "${appStrings.targetDueOnly} (${dueWithPhone.size})",
+                    "Selected" to "Select Customers (${selectedWithPhone.size})"
+                )
+
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    audienceOptions.chunked(2).forEach { rowItems ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            rowItems.forEach { (key, label) ->
+                                val isSelected = targetGroup == key
+                                Box(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .background(if (isSelected) AccentCyan.copy(alpha = 0.2f) else BgCardLight)
+                                        .border(1.dp, if (isSelected) AccentCyan else CardBorder, RoundedCornerShape(8.dp))
+                                        .clickable { targetGroup = key }
+                                        .padding(vertical = 8.dp, horizontal = 6.dp),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(
+                                        text = label,
+                                        color = if (isSelected) AccentCyan else TextSecondary,
+                                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
+                                        fontSize = 11.sp,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+
+                if (targetGroup == "Selected") {
+                    Spacer(modifier = Modifier.height(10.dp))
+                    val filteredPicker = remember(allWithPhone, customerPickerSearch) {
+                        val q = customerPickerSearch.trim()
+                        if (q.isEmpty()) allWithPhone
+                        else allWithPhone.filter {
+                            it.name.contains(q, true) ||
+                                it.pppoeUsername.contains(q, true) ||
+                                it.customerCode.contains(q, true) ||
+                                it.phone.contains(q, true)
+                        }
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        OutlinedTextField(
+                            value = customerPickerSearch,
+                            onValueChange = { customerPickerSearch = it },
+                            placeholder = { Text("Search name, code, phone...", fontSize = 11.5.sp, color = TextMuted) },
+                            singleLine = true,
+                            modifier = Modifier.weight(1f),
+                            shape = RoundedCornerShape(8.dp),
+                            colors = OutlinedTextFieldDefaults.colors(
+                                focusedBorderColor = AccentCyan,
+                                unfocusedBorderColor = CardBorder,
+                                focusedTextColor = TextPrimary,
+                                unfocusedTextColor = TextPrimary
+                            )
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        TextButton(
+                            onClick = {
+                                selectedCustomerIds = if (selectedCustomerIds.size == allWithPhone.size) {
+                                    emptySet()
+                                } else {
+                                    allWithPhone.map { it.id }.toSet()
+                                }
+                            }
                         ) {
                             Text(
-                                text = label,
-                                color = if (isSelected) AccentCyan else TextSecondary,
-                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
-                                fontSize = 11.sp
+                                text = if (selectedCustomerIds.size == allWithPhone.size) "Clear" else "All",
+                                color = AccentCyan,
+                                fontSize = 11.5.sp,
+                                fontWeight = FontWeight.Bold
                             )
+                        }
+                    }
+                    Spacer(modifier = Modifier.height(6.dp))
+                    LazyColumn(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(max = 150.dp)
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(BgCardLight)
+                            .border(1.dp, CardBorder, RoundedCornerShape(8.dp))
+                            .padding(4.dp),
+                        verticalArrangement = Arrangement.spacedBy(2.dp)
+                    ) {
+                        items(filteredPicker, key = { it.id }) { cust ->
+                            val checked = cust.id in selectedCustomerIds
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(6.dp))
+                                    .clickable {
+                                        selectedCustomerIds = if (checked) {
+                                            selectedCustomerIds - cust.id
+                                        } else {
+                                            selectedCustomerIds + cust.id
+                                        }
+                                    }
+                                    .padding(horizontal = 6.dp, vertical = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Checkbox(
+                                    checked = checked,
+                                    onCheckedChange = { isChecked ->
+                                        selectedCustomerIds = if (isChecked) {
+                                            selectedCustomerIds + cust.id
+                                        } else {
+                                            selectedCustomerIds - cust.id
+                                        }
+                                    },
+                                    modifier = Modifier.size(20.dp)
+                                )
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = "${cust.name.ifBlank { cust.pppoeUsername }} (${cust.customerCode})",
+                                        color = TextPrimary,
+                                        fontSize = 11.5.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    Text(
+                                        text = "${cust.phone} • Due: ৳${cust.dueAmount.toInt()}",
+                                        color = TextMuted,
+                                        fontSize = 10.sp
+                                    )
+                                }
+                            }
                         }
                     }
                 }
@@ -793,6 +916,7 @@ fun BulkSmsSendDialog(
                 val targetRecipients = when (targetGroup) {
                     "Active" -> activeWithPhone
                     "Due" -> dueWithPhone
+                    "Selected" -> selectedWithPhone
                     else -> allWithPhone
                 }
 
@@ -917,7 +1041,9 @@ fun AutoSmsHubDialog(
 
     // Bulk SMS states
     var selectedTemplateKey by remember { mutableStateOf(AutoSmsManager.defaultTemplates.first().key) }
-    var targetGroup by remember { mutableStateOf("All") } // "All", "Active", "Due"
+    var targetGroup by remember { mutableStateOf("All") } // "All", "Active", "Due", "Selected"
+    var selectedCustomerIds by remember { mutableStateOf(setOf<Long>()) }
+    var customerPickerSearch by remember { mutableStateOf("") }
     var isSendingInProgress by remember { mutableStateOf(false) }
     var sendProgressCurrent by remember { mutableStateOf(0) }
     var sendProgressTotal by remember { mutableStateOf(0) }

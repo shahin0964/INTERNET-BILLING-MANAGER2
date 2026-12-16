@@ -50,7 +50,7 @@ object AutoSmsManager {
             key = "bill_generated",
             title = "মাসিক বিল নোটিশ",
             description = "প্রতি মাসের ১ তারিখে বিল তৈরির পর পাঠানো হয়",
-            defaultText = "প্রিয় {NAME}, আপনার {MONTH} মাসের ইন্টারনেট বিল ৳{BILL} টাকা। নিরবচ্ছিন্ন সেবার জন্য আগামী ১০ তারিখের মধ্যে বিল পরিশোধের অনুরোধ রইল। হেল্পলাইন: {PHONE}। - {COMPANY}"
+            defaultText = "প্রিয় {NAME}, আপনার {MONTH} মাসের ইন্টারনেট বিল ৳{BILL} টাকা। নিরবচ্ছিন্ন সেবার জন্য আগামী ১০ তারিখের মধ্যে বিল পরিশোধের অনুরোধ রইল।{PAYMENT_INFO} হেল্পলাইন: {PHONE}। - {COMPANY}"
         ),
         SmsTemplateItem(
             key = "payment_received",
@@ -62,7 +62,7 @@ object AutoSmsManager {
             key = "due_reminder",
             title = "বকেয়া বিলের তাগাদা",
             description = "বকেয়া বিল পরিশোধের জন্য তাগাদাপত্র",
-            defaultText = "প্রিয় {NAME}, আপনার মোট বকেয়া বিল ৳{DUE} টাকা। সংযোগ সচল রাখতে দ্রুত বিল পরিশোধ করার অনুরোধ রইল। হেল্পলাইন: {PHONE}। - {COMPANY}"
+            defaultText = "প্রিয় {NAME}, আপনার মোট বকেয়া বিল ৳{DUE} টাকা। সংযোগ সচল রাখতে দ্রুত বিল পরিশোধ করার অনুরোধ রইল।{PAYMENT_INFO} হেল্পলাইন: {PHONE}। - {COMPANY}"
         ),
         SmsTemplateItem(
             key = "line_suspended",
@@ -184,8 +184,22 @@ object AutoSmsManager {
             SimpleDateFormat("MMMM yyyy", Locale.getDefault()).format(Date())
         }
         val currentMonth = getBanglaMonth(currentMonthRaw)
-        val company = ispSettings?.companyName?.takeIf { it.isNotBlank() && !it.equals("U-turn Technologies", ignoreCase = true) } ?: "Internet Billing Manager"
+        val receiptSettings = try {
+            ReceiptCustomizationManager.getSettings(internet.billing.manager.InternetBillingApp.instance)
+        } catch (_: Exception) {
+            ReceiptCustomizationSettings()
+        }
+        val company = ispSettings?.companyName?.takeIf {
+            it.isNotBlank() && !it.equals("U-turn Technologies", ignoreCase = true)
+        } ?: receiptSettings.companyName.takeIf { it.isNotBlank() } ?: "Internet Billing Manager"
         val phone = ispSettings?.phone?.takeIf { it.isNotBlank() && it != "01700000000" } ?: ""
+        val bkash = receiptSettings.bkashNumber.trim()
+        val nagad = receiptSettings.nagadNumber.trim()
+        val paymentParts = buildList {
+            if (bkash.isNotEmpty()) add("bKash: $bkash")
+            if (nagad.isNotEmpty()) add("Nagad: $nagad")
+        }
+        val paymentInfo = if (paymentParts.isNotEmpty()) " পেমেন্ট: ${paymentParts.joinToString(", ")}।" else ""
 
         return template
             .replace("{NAME}", customer.name.ifBlank { customer.pppoeUsername })
@@ -195,6 +209,9 @@ object AutoSmsManager {
             .replace("{MONTH}", currentMonth)
             .replace("{COMPANY}", company)
             .replace("{PHONE}", phone)
+            .replace("{BKASH}", bkash)
+            .replace("{NAGAD}", nagad)
+            .replace("{PAYMENT_INFO}", paymentInfo)
             .replace("{PPPOE}", customer.pppoeUsername)
             .replace("{PACKAGE}", customer.packageName.ifBlank { "${customer.speedMbps} Mbps" })
             .replace("{DUE_DAY}", customer.billDueDay.toString())
