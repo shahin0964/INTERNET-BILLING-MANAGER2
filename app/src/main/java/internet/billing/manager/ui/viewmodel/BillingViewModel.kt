@@ -433,7 +433,7 @@ class BillingViewModel(
 
     fun saveBusinessInfo(settings: IspSettings) {
         viewModelScope.launch {
-            repository.updateSettings(settings)
+            repository.updateSettings(settings.copy(id = 1))
             showEditBusinessInfoDialog = false
         }
     }

@@ -1234,6 +1234,29 @@ fun EditBusinessInfoDialog(
     var networkStatus by remember { mutableStateOf(initialNetworkStatus) }
     var logoUri by remember { mutableStateOf(initialLogoUri) }
 
+    LaunchedEffect(currentSettings) {
+        if (currentSettings != null) {
+            if (companyName.isBlank()) {
+                companyName = currentSettings.companyName.takeIf { !it.equals("U-turn Technologies", ignoreCase = true) } ?: ""
+            }
+            if (phone.isBlank()) {
+                phone = currentSettings.phone.takeIf { it != "01700000000" } ?: ""
+            }
+            if (currencySymbol.isBlank()) {
+                currencySymbol = currentSettings.currencySymbol.ifBlank { "৳" }
+            }
+            if (email.isBlank()) {
+                email = currentSettings.email
+            }
+            if (address.isBlank()) {
+                address = currentSettings.address.takeIf { !it.equals("Dhaka, Bangladesh", ignoreCase = true) } ?: ""
+            }
+            if (logoUri.isBlank()) {
+                logoUri = currentSettings.logoUri
+            }
+        }
+    }
+
     val context = LocalContext.current
     val logoPickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.GetContent()
@@ -1550,16 +1573,22 @@ fun EditBusinessInfoDialog(
 
                     Button(
                         onClick = {
-                            val updated = (currentSettings ?: IspSettings()).copy(
-                                companyName = companyName,
-                                phone = phone,
-                                currencySymbol = currencySymbol.ifBlank { "৳" },
-                                email = email,
-                                address = address,
+                            val updated = (currentSettings ?: IspSettings(id = 1)).copy(
+                                id = 1,
+                                companyName = companyName.trim(),
+                                phone = phone.trim(),
+                                currencySymbol = currencySymbol.trim().ifBlank { "৳" },
+                                email = email.trim(),
+                                address = address.trim(),
                                 networkStatus = networkStatus,
                                 logoUri = logoUri
                             )
                             onSave(updated)
+                            android.widget.Toast.makeText(
+                                context,
+                                if (internet.billing.manager.ui.localization.LanguageManager.isBengali()) "ব্যবসার তথ্য সংরক্ষিত হয়েছে!" else "Business Info Saved!",
+                                android.widget.Toast.LENGTH_SHORT
+                            ).show()
                         },
                         modifier = Modifier
                             .weight(1.5f)
