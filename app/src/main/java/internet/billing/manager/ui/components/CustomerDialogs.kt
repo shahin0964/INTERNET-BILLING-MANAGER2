@@ -67,6 +67,8 @@ fun AddEditCustomerDialog(
     var pppoeUsername by remember { mutableStateOf(customerToEdit?.pppoeUsername ?: "") }
     var staticIp by remember { mutableStateOf(customerToEdit?.staticIp ?: "") }
     var address by remember { mutableStateOf(customerToEdit?.address ?: "") }
+    var area by remember { mutableStateOf(customerToEdit?.area ?: "") }
+    var nidNumber by remember { mutableStateOf(customerToEdit?.nidNumber ?: "") }
     var notes by remember { mutableStateOf(customerToEdit?.notes ?: "") }
 
     var selectedPackage by remember {
@@ -281,6 +283,38 @@ fun AddEditCustomerDialog(
                         shape = RoundedCornerShape(10.dp),
                         colors = dialogTextFieldColors
                     )
+
+                    Spacer(modifier = Modifier.height(10.dp))
+
+                    // 5.1 Area (Optional) & NID Number (Optional)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        OutlinedTextField(
+                            value = area,
+                            onValueChange = { area = it },
+                            label = { Text(if (isBangla) "Area (ঐচ্ছিক)" else "Area (Optional)", color = TextSecondary) },
+                            placeholder = { Text("e.g. Paikpara", color = TextMuted) },
+                            singleLine = true,
+                            textStyle = dialogTextStyle,
+                            modifier = Modifier.weight(1f),
+                            shape = RoundedCornerShape(10.dp),
+                            colors = dialogTextFieldColors
+                        )
+                        OutlinedTextField(
+                            value = nidNumber,
+                            onValueChange = { nidNumber = it },
+                            label = { Text(if (isBangla) "NID (ঐচ্ছিক)" else "NID (Optional)", color = TextSecondary) },
+                            placeholder = { Text("NID Number", color = TextMuted) },
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                            singleLine = true,
+                            textStyle = dialogTextStyle,
+                            modifier = Modifier.weight(1f),
+                            shape = RoundedCornerShape(10.dp),
+                            colors = dialogTextFieldColors
+                        )
+                    }
 
                     Spacer(modifier = Modifier.height(10.dp))
 
@@ -887,6 +921,8 @@ fun AddEditCustomerDialog(
                                 status = status,
                                 connectionType = connectionType,
                                 address = address,
+                                area = area.trim(),
+                                nidNumber = nidNumber.trim(),
                                 staticIp = staticIp,
                                 notes = notes
                             )

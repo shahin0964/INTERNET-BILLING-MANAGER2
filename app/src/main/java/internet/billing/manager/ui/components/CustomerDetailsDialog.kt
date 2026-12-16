@@ -426,6 +426,22 @@ fun CustomerDetailsDialog(
                             }
                         )
 
+                        if (customer.area.isNotBlank()) {
+                            InfoDetailRow(
+                                icon = Icons.Default.Place,
+                                label = "Area",
+                                value = customer.area
+                            )
+                        }
+
+                        if (customer.nidNumber.isNotBlank()) {
+                            InfoDetailRow(
+                                icon = Icons.Default.Badge,
+                                label = "NID Number",
+                                value = customer.nidNumber
+                            )
+                        }
+
                         if (customer.address.isNotBlank()) {
                             InfoDetailRow(
                                 icon = Icons.Default.Home,

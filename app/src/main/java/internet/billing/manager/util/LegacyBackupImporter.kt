@@ -352,6 +352,8 @@ object LegacyBackupImporter {
                         status = normalizedStatus,
                         connectionType = c.optString("connectionType", "Fiber"),
                         address = c.optString("address", ""),
+                        area = c.optString("area", ""),
+                        nidNumber = c.optString("nidNumber", ""),
                         staticIp = c.optString("staticIp").ifBlank { c.optString("ipAddress", "") },
                         notes = c.optString("notes", ""),
                         createdDateMillis = createdMillis

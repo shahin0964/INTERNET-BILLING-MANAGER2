@@ -5,15 +5,18 @@ import android.net.Uri
 import android.widget.Toast
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
@@ -59,24 +62,37 @@ fun BillingScreen(
 
     var searchQuery by remember { mutableStateOf("") }
     var selectedFilter by remember { mutableStateOf("All Dues") }
+    var selectedArea by remember { mutableStateOf("All") }
+    var sortAZ by remember { mutableStateOf(false) }
+    var showFilterDialog by remember { mutableStateOf(false) }
     val filters = listOf("All Dues", "Previous Due", "Active Lines", "Suspended")
 
+    val availableAreas = remember(customerBillingItems) {
+        customerBillingItems
+            .map { it.customer.area.trim() }
+            .filter { it.isNotEmpty() }
+            .distinct()
+            .sortedBy { it.lowercase() }
+    }
+
     // Filter logic based on CustomerBillingItem
-    val filteredItems = remember(customerBillingItems, searchQuery, selectedFilter) {
-        customerBillingItems.filter { item ->
+    val filteredItems = remember(customerBillingItems, searchQuery, selectedFilter, selectedArea, sortAZ) {
+        val filtered = customerBillingItems.filter { item ->
             val customer = item.customer
             val name = customer.name.ifBlank { customer.pppoeUsername }
             val pppoe = customer.pppoeUsername
             val code = customer.customerCode
             val phone = customer.phone
             val ip = customer.staticIp
+            val area = customer.area
 
             val matchesSearch = searchQuery.isBlank() ||
                     name.contains(searchQuery, ignoreCase = true) ||
                     pppoe.contains(searchQuery, ignoreCase = true) ||
                     code.contains(searchQuery, ignoreCase = true) ||
                     phone.contains(searchQuery, ignoreCase = true) ||
-                    ip.contains(searchQuery, ignoreCase = true)
+                    ip.contains(searchQuery, ignoreCase = true) ||
+                    area.contains(searchQuery, ignoreCase = true)
 
             val matchesFilter = when (selectedFilter) {
                 "Previous Due" -> item.previousDue > 0
@@ -85,7 +101,18 @@ fun BillingScreen(
                 else -> true
             }
 
-            matchesSearch && matchesFilter
+            val matchesArea = selectedArea == "All" ||
+                    area.trim().equals(selectedArea, ignoreCase = true)
+
+            matchesSearch && matchesFilter && matchesArea
+        }
+
+        if (sortAZ) {
+            filtered.sortedBy { item ->
+                item.customer.name.ifBlank { item.customer.pppoeUsername }.lowercase()
+            }
+        } else {
+            filtered
         }
     }
 
@@ -141,6 +168,32 @@ fun BillingScreen(
                             fontSize = 10.5.sp
                         )
                     }
+
+                    val hasActiveExtraFilter = selectedArea != "All" || sortAZ
+                    Box(
+                        modifier = Modifier
+                            .size(34.dp)
+                            .clip(CircleShape)
+                            .background(
+                                if (hasActiveExtraFilter) AccentCyan.copy(alpha = 0.2f) else BgCard
+                            )
+                            .border(
+                                width = 1.dp,
+                                color = if (hasActiveExtraFilter) AccentCyan else CardBorder,
+                                shape = CircleShape
+                            )
+                            .clickable { showFilterDialog = true },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.FilterList,
+                            contentDescription = "Filter",
+                            tint = if (hasActiveExtraFilter) AccentCyan else TextSecondary,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+
+                    Spacer(modifier = Modifier.width(8.dp))
 
                     Button(
                         onClick = { viewModel.showGenerateBillDialog = true },
@@ -674,5 +727,152 @@ fun BillingScreen(
                 }
             }
         }
+    }
+
+    if (showFilterDialog) {
+        AlertDialog(
+            onDismissRequest = { showFilterDialog = false },
+            containerColor = BgCard,
+            titleContentColor = TextPrimary,
+            title = {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "Filter & Sort",
+                        fontSize = 17.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = TextPrimary
+                    )
+                    if (selectedArea != "All" || sortAZ) {
+                        Text(
+                            text = "Reset",
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = AccentCyan,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(6.dp))
+                                .clickable {
+                                    selectedArea = "All"
+                                    sortAZ = false
+                                }
+                                .padding(horizontal = 8.dp, vertical = 4.dp)
+                        )
+                    }
+                }
+            },
+            text = {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = 360.dp)
+                        .verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Text(
+                        text = "Sort Order",
+                        color = TextSecondary,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        listOf(false to "Default", true to "A - Z").forEach { (isAz, label) ->
+                            val selected = sortAZ == isAz
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .background(if (selected) AccentCyan.copy(alpha = 0.18f) else BgDark)
+                                    .border(
+                                        1.dp,
+                                        if (selected) AccentCyan else CardBorder,
+                                        RoundedCornerShape(8.dp)
+                                    )
+                                    .clickable { sortAZ = isAz }
+                                    .padding(vertical = 10.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = label,
+                                    color = if (selected) AccentCyan else TextSecondary,
+                                    fontSize = 12.5.sp,
+                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
+                                )
+                            }
+                        }
+                    }
+
+                    Divider(color = CardBorder.copy(alpha = 0.5f))
+
+                    Text(
+                        text = "Area / Location",
+                        color = TextSecondary,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold
+                    )
+
+                    val areaOptions = listOf("All") + availableAreas
+                    areaOptions.forEach { areaOption ->
+                        val isSelected = selectedArea == areaOption
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(if (isSelected) AccentCyan.copy(alpha = 0.14f) else BgDark)
+                                .border(
+                                    1.dp,
+                                    if (isSelected) AccentCyan else CardBorder,
+                                    RoundedCornerShape(8.dp)
+                                )
+                                .clickable { selectedArea = areaOption }
+                                .padding(horizontal = 12.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Text(
+                                text = if (areaOption == "All") "All Areas" else areaOption,
+                                color = if (isSelected) AccentCyan else TextPrimary,
+                                fontSize = 13.sp,
+                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal
+                            )
+                            if (isSelected) {
+                                Icon(
+                                    imageVector = Icons.Default.Check,
+                                    contentDescription = null,
+                                    tint = AccentCyan,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                            }
+                        }
+                    }
+
+                    if (availableAreas.isEmpty()) {
+                        Text(
+                            text = "No area added to customers yet.",
+                            color = TextMuted,
+                            fontSize = 11.5.sp
+                        )
+                    }
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = { showFilterDialog = false },
+                    colors = ButtonDefaults.buttonColors(containerColor = AccentCyan),
+                    shape = RoundedCornerShape(8.dp)
+                ) {
+                    Text(
+                        text = "Done",
+                        color = BgDark,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+            }
+        )
     }
 }

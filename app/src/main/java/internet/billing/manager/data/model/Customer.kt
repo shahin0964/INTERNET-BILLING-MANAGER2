@@ -20,6 +20,8 @@ data class Customer(
     val status: String = STATUS_ACTIVE, // "Active", "Suspended", "Inactive"
     val connectionType: String = "Fiber",
     val address: String = "",
+    val area: String = "",
+    val nidNumber: String = "",
     val staticIp: String = "",
     val notes: String = "",
     val createdDateMillis: Long = System.currentTimeMillis()
